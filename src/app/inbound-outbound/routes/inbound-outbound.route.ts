@@ -1,5 +1,6 @@
 import { Route } from '@angular/router';
 import { WAREHOUSE_ROUTES } from '../warehouse/warehouse.routes';
+import { SUPPLIER_ROUTES } from '../supplier/supplier.routes';
 import { OtherIncomeEmplGateComponent } from '../../other-income/shared/components/other-income-empl-gate/other-income-empl-gate.component';
 import { otherIncomeEmplAuthGuard } from '../../other-income/shared/guards/other-income-empl-auth.guard';
 
@@ -8,10 +9,16 @@ import { otherIncomeEmplAuthGuard } from '../../other-income/shared/guards/other
  * hand-over as Other Income v2: the guard resolves the employee and the gate blocks the page when
  * there is none. Check-ins record that employee.
  *
- * Purchasing (arrival memo) and supplier (confirmation page) routes mount here later, beside
- * WAREHOUSE_ROUTES.
+ * The supplier pages (`/inbound-outbound/supplier`) are public: suppliers have no employee code, a
+ * signed link or the PO number + total is their only credential. They are a separate route listed
+ * BEFORE the gated one, so the gate never wraps them. Purchasing (arrival memo) mounts beside
+ * WAREHOUSE_ROUTES later.
  */
 export const INBOUND_OUTBOUND_ROUTES: Route[] = [
+  {
+    path: 'inbound-outbound',
+    children: [SUPPLIER_ROUTES],
+  },
   {
     path: 'inbound-outbound',
     title: 'รับสินค้าเข้าคลัง',
