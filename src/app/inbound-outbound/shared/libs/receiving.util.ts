@@ -23,7 +23,7 @@ export function apiErrorMessage(err: unknown): string | null {
 }
 
 /** Same cut points the API applies (`ReceivingRules.Classify`), for the form's live preview only. */
-export function classifyBills(billCount: number, settings: TReceivingSettings): TSizeClass {
+export function classifyBills(billCount: number, settings: Pick<TReceivingSettings, 'sizeMMinBills' | 'sizeLMinBills'>): TSizeClass {
   if (billCount >= settings.sizeLMinBills) return 'L'
   if (billCount >= settings.sizeMMinBills) return 'M'
   return 'S'
