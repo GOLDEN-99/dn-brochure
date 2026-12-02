@@ -28,7 +28,7 @@
   >
     <option [ngValue]="null">ทุกกิจกรรม</option>
     @for (opt of eventOptions(); track opt.id) {
-      <option [ngValue]="opt.id">{{ opt.eventName }}</option>
+      <option [ngValue]="opt.id">{{ opt.eventName }}@if (!opt.isActive) { (ปิดใช้งาน)}</option>
     }
   </select>
   <input

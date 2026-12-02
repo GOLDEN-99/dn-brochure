@@ -191,6 +191,12 @@ export const PURCHASE_ROUTES: Route = {
             ]
         },
         {
+            path: 'options',
+            loadComponent: () => import('../purchase/components/pages/master-options-page/master-options-page.component')
+                .then(c => c.MasterOptionsPageComponent)
+                .catch(handleLazyLoadError('purchase master-options'))
+        },
+        {
             path: '',
             redirectTo: 'order',
             pathMatch: 'full'

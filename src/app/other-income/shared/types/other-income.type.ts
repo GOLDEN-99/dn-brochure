@@ -32,19 +32,27 @@ export type TSupplierPair = {
 
 export type TContractLabelType = 'ORDER' | 'BRANCH' | 'PROMO'
 
+/** `isActive: false` = hidden by Purchasing: kept for old contracts, not offered for new ones. */
 export type TContractLabel = {
   id: number
   eventName: string
   eventType: TContractLabelType
+  isActive: boolean
 }
+
+export type TPostContractLabelReq = Pick<TContractLabel, 'eventName' | 'eventType'>
 
 export type TIncomeLabelType = 'Bill' | 'FreeItem' | 'Invoice' | 'CreditNote'
 
+/** `isActive: false` = hidden by Purchasing: kept for old contracts, not offered for new ones. */
 export type TIncomeLabel = {
   id: number
   incomeName: string
   incomeType: TIncomeLabelType
+  isActive: boolean
 }
+
+export type TPostIncomeLabelReq = Pick<TIncomeLabel, 'incomeName' | 'incomeType'>
 
 // ---------- Calc type ----------
 
