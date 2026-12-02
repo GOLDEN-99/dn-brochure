@@ -25,8 +25,9 @@ export class OtherIncomeIncomeSelectComponent {
       default: return 'รายได้'
     }
   })
+  /** New contracts only: hidden labels are not offered. */
   renderIncome = computed(() => this.incomeList()
-    .filter((income) => !this.incomeType() || income.incomeType === this.incomeType())
+    .filter((income) => income.isActive && (!this.incomeType() || income.incomeType === this.incomeType()))
   )
   form = input.required<FieldTree<TIncomeLabel | null, string>>();
 }

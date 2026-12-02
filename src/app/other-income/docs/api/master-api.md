@@ -2,7 +2,7 @@
 
 Base path: `/v2/master`
 
-Read-only endpoints for populating dropdowns. No service layer — controllers call the repository directly.
+Endpoints for populating dropdowns. All are read-only except the incomes and events lists, which Purchasing maintains from the options page (`v2/other-income/purchase/options`).
 
 ---
 
@@ -45,35 +45,61 @@ Returned when `compType` is missing or not `DN`/`HU`.
 
 ---
 
-## GET /v2/master/incomes
+## Income labels and event labels
 
-List all income labels. No query parameters.
+Two option lists shared by DN and HU, both maintained by Purchasing:
 
-### Response `200 OK`
+| List | Path | Name / type fields | Types | Source table | Used as |
+| --- | --- | --- | --- | --- | --- |
+| Income labels (วิธีรับรู้) | `/v2/master/incomes` | `incomeName`, `incomeType` | `Bill`, `FreeItem`, `Invoice`, `CreditNote` | `other_income_income_labels` (replaces v1 `other_income_income`) | `incomeLabelId` on all contract types |
+| Event labels (ประเภทกิจกรรม) | `/v2/master/events` | `eventName`, `eventType` | `ORDER`, `BRANCH`, `PROMO` | `other_income_contract_labels` (replaces v1 `other_income_events`) | `contractLabelId` on all contract types |
 
-```json
-[{ "id": 1, "incomeName": "CN ลดมากับบิล", "incomeType": "Bill" }]
-```
+Options are never deleted. Removing one hides it (`isActive: false`): it stays on every
+contract that already uses it and stays in list-page filters, but new contracts and new
+contract income types cannot pick it — the API answers 400 if they try.
 
-`incomeType` is one of `Bill`, `FreeItem`, `Invoice`, `CreditNote`.
+### GET /v2/master/incomes · GET /v2/master/events
 
-Source table: `other_income_income_labels` (replaces v1 `other_income_income`). Maps to `incomeLabelId` on all contract types.
-
----
-
-## GET /v2/master/events
-
-List all event/contract labels. No query parameters.
-
-### Response `200 OK`
+No query parameters. Returns **every** row, hidden ones included.
 
 ```json
-[{ "id": 23, "eventName": "DC Support", "eventType": "ORDER" }]
+[
+  { "id": 1, "incomeName": "CN ลดมากับบิล", "incomeType": "Bill", "isActive": true },
+  { "id": 7, "incomeName": "จ่ายเป็นทองคำ", "incomeType": "Invoice", "isActive": false }
+]
 ```
 
-`eventType` is one of `ORDER`, `BRANCH`, `PROMO`.
+```json
+[{ "id": 23, "eventName": "DC Support", "eventType": "ORDER", "isActive": true }]
+```
 
-Source table: `other_income_contract_labels` (replaces v1 `other_income_events`). Maps to `contractLabelId` on all contract types.
+Until the API with `isActive` reaches prod, prod omits the field. The frontend
+(`OtherIncomeEventService`, `OtherIncomeIncomeService`) reads a missing `isActive` as `true`.
+
+Frontend use: the create-contract pickers (`other-income-event-select`,
+`other-income-income-select`) offer active rows only; the list-page and report filters
+offer all rows and suffix hidden ones with "(ปิดใช้งาน)".
+
+### POST /v2/master/incomes · POST /v2/master/events
+
+```json
+{ "incomeName": "จ่ายเป็นเช็ค", "incomeType": "Invoice" }
+```
+
+```json
+{ "eventName": "Product Push", "eventType": "PROMO" }
+```
+
+`201 Created` returns the new row with `isActive: true`.
+
+`400 Bad Request` returns `{ "error": "<message>" }` when the name is blank or longer than
+255 characters, the type is not one of the list's types, or an active row with the same name
+already exists in the same type. The options page shows `error` as is.
+
+### DELETE /v2/master/incomes/{id} · DELETE /v2/master/events/{id}
+
+Soft delete: sets `isActive` to false. `204 No Content`, also when the row is already
+hidden. `404 Not Found` for an unknown id. There is no restore endpoint.
 
 ---
 

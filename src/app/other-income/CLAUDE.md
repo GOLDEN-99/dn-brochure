@@ -40,7 +40,8 @@ src/app/other-income/
 │   │   ├── forms/                  ~20 forms: create-*, append-*, cn-correction,
 │   │   │                           lag-correction, manual-correction, step-form (brackets)
 │   │   └── pages/                  {order,branch,promo}-contract-{list,create,detail,
-│   │                                accruals,settlements}-page, settlement-detail-page
+│   │                                accruals,settlements}-page, settlement-detail-page,
+│   │                                master-options-page (add/hide event + income labels)
 │   └── services/                   *-context.service.ts (per contract type, route-scoped
 │                                    state), other-income-purchase-api.service.ts,
 │                                    -period/-search-comp/-search-order/-search-product

@@ -1,0 +1,113 @@
+<h1 class="text-center">ตั้งค่าตัวเลือก</h1>
+<p class="text-center text-muted small">
+  ใช้ร่วมกันทั้ง DN และ HU · ตัวเลือกที่ปิดใช้งานจะไม่แสดงตอนสร้างสัญญาใหม่
+  แต่สัญญาเดิมยังใช้และค้นหาได้ตามปกติ
+</p>
+
+@for (section of sections; track section.key) {
+  @let s = section.state;
+  <section class="card mb-4" [attr.data-section]="section.key">
+    <div class="card-header">
+      <h2 class="h5 mb-0">{{ section.title }}</h2>
+      <small class="text-muted">{{ section.hint }}</small>
+    </div>
+    <div class="card-body">
+      <form class="row g-2 align-items-start mb-3" (ngSubmit)="s.submit()">
+        <div class="col-12 col-md">
+          <label class="form-label small text-muted mb-1" [for]="section.key + '-name'">ชื่อ</label>
+          <input
+            [id]="section.key + '-name'"
+            name="name"
+            type="text"
+            class="form-control"
+            maxlength="255"
+            placeholder="ชื่อตัวเลือกใหม่"
+            [class.is-invalid]="s.submitted() && s.nameError()"
+            [ngModel]="s.name()"
+            (ngModelChange)="s.name.set($event)"
+          />
+          @if (s.submitted() && s.nameError(); as message) {
+            <div class="invalid-feedback d-block">{{ message }}</div>
+          }
+        </div>
+        <div class="col-12 col-md-3">
+          <label class="form-label small text-muted mb-1" [for]="section.key + '-type'">กลุ่ม</label>
+          <select
+            [id]="section.key + '-type'"
+            name="type"
+            class="form-select"
+            [ngModel]="s.type()"
+            (ngModelChange)="s.selectType($event)"
+          >
+            @for (opt of s.typeOptions; track opt.value) {
+              <option [ngValue]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-12 col-md-auto align-self-end">
+          <button type="submit" class="btn btn-primary" [disabled]="s.saving()">
+            <i class="bi bi-plus-lg"></i> เพิ่ม
+          </button>
+        </div>
+      </form>
+
+      @if (s.error(); as message) {
+        <div class="alert alert-danger py-2" role="alert">{{ message }}</div>
+      }
+
+      @for (group of s.groups(); track group.type) {
+        <div class="mb-3" [attr.data-group]="group.type">
+          <h3 class="h6 border-bottom pb-1">
+            {{ group.label }}
+            <span class="badge text-bg-light">{{ group.active.length }}</span>
+          </h3>
+          <ul class="list-group list-group-flush">
+            @for (row of group.active; track row.id) {
+              <li class="list-group-item d-flex flex-wrap align-items-center gap-2 px-0" data-row="active">
+                <span class="me-auto">{{ row.name }}</span>
+                @if (s.confirmingId() === row.id) {
+                  <span class="small text-danger">ปิดใช้งาน "{{ row.name }}"? สัญญาใหม่จะเลือกไม่ได้อีก</span>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-danger"
+                    data-action="confirm-hide"
+                    [disabled]="s.removingId() === row.id"
+                    (click)="s.confirmHide(row)"
+                  >
+                    ยืนยัน
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" (click)="s.cancelHide()">
+                    ยกเลิก
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-danger"
+                    data-action="hide"
+                    (click)="s.askHide(row.id)"
+                  >
+                    ปิดใช้งาน
+                  </button>
+                }
+              </li>
+            } @empty {
+              <li class="list-group-item px-0 text-muted small">ยังไม่มีตัวเลือก</li>
+            }
+          </ul>
+          @if (group.hidden.length > 0) {
+            <details class="mt-1">
+              <summary class="small text-muted">ปิดใช้งานแล้ว ({{ group.hidden.length }})</summary>
+              <ul class="list-group list-group-flush">
+                @for (row of group.hidden; track row.id) {
+                  <li class="list-group-item px-0 text-muted text-decoration-line-through" data-row="hidden">
+                    {{ row.name }}
+                  </li>
+                }
+              </ul>
+            </details>
+          }
+        </div>
+      }
+    </div>
+  </section>
+}

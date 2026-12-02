@@ -16,6 +16,7 @@ export class OtherIncomeEventSelectComponent {
   private readonly otherIncomeEvent = inject(OtherIncomeEventService);
   eventList = this.otherIncomeEvent.event;
   eventType = input<TContractLabelType | null>(null);
-  renderEvent = computed(() => this.eventList().filter((event) => this.eventType() === event.eventType || !this.eventType()));
+  /** New contracts only: hidden labels are not offered. */
+  renderEvent = computed(() => this.eventList().filter((event) => event.isActive && (this.eventType() === event.eventType || !this.eventType())));
   form = input.required<FieldTree<TContractLabel | null, string>>();
 }

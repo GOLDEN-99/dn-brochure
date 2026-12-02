@@ -12,7 +12,7 @@ import { TContractLabel } from '../../../shared/types/other-income.type';
 
 const dateStruct = (year: number, month: number, day: number): NgbDateStruct => ({ year, month, day });
 
-const contractLabel: TContractLabel = { id: 7, eventName: 'test event', eventType: 'BRANCH' };
+const contractLabel: TContractLabel = { id: 7, eventName: 'test event', eventType: 'BRANCH', isActive: true };
 
 const baseHead: TContractHeadForm = {
     settlementPeriod: 3,
@@ -84,8 +84,8 @@ describe('mapBranchContractFormToCreateReq', () => {
         const state: TCreateBranchContractForm = {
             head: {
                 ...baseHead,
-                bill: { id: 11, incomeName: 'bill label', incomeType: 'Bill' },
-                creditNote: { id: 12, incomeName: 'credit note label', incomeType: 'CreditNote' },
+                bill: { id: 11, incomeName: 'bill label', incomeType: 'Bill', isActive: true },
+                creditNote: { id: 12, incomeName: 'credit note label', incomeType: 'CreditNote', isActive: true },
             },
             comp: {
                 compType: 'DN',
@@ -127,8 +127,8 @@ describe('mapPromoContractFormToCreateReq', () => {
         const state: TCreatePromoContractForm = {
             head: {
                 ...baseHead,
-                bill: { id: 11, incomeName: 'bill label', incomeType: 'Bill' },
-                creditNote: { id: 12, incomeName: 'credit note label', incomeType: 'CreditNote' },
+                bill: { id: 11, incomeName: 'bill label', incomeType: 'Bill', isActive: true },
+                creditNote: { id: 12, incomeName: 'credit note label', incomeType: 'CreditNote', isActive: true },
             },
             comp: {
                 compType: 'DN',
@@ -163,16 +163,16 @@ describe('mapPromoContractFormToCreateReq', () => {
 });
 
 describe('mapOrderContractFormToCreateReq', () => {
-    const orderHead: TContractHeadForm = { ...baseHead, contractLabel: { id: 1, eventName: 'order event', eventType: 'ORDER' } };
+    const orderHead: TContractHeadForm = { ...baseHead, contractLabel: { id: 1, eventName: 'order event', eventType: 'ORDER', isActive: true } };
 
     it('resolves income types only for selected labels', () => {
         const state: TCreateOrderContractForm = {
             head: {
                 ...orderHead,
-                bill: { id: 11, incomeName: 'bill label', incomeType: 'Bill' },
+                bill: { id: 11, incomeName: 'bill label', incomeType: 'Bill', isActive: true },
                 freeItem: null,
                 invoice: null,
-                creditNote: { id: 12, incomeName: 'cn label', incomeType: 'CreditNote' },
+                creditNote: { id: 12, incomeName: 'cn label', incomeType: 'CreditNote', isActive: true },
             },
             comp: {
                 compType: 'DN',
