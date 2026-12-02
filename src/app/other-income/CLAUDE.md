@@ -1,8 +1,7 @@
 # Other Income Module
 
-V2 rewrite of the pre-rewrite `src/app/pages/other-income/` module (see
-`docs/API_REFERENCE.md` / `docs/EXAMPLES.md` at repo root for the old,
-stale v1 reference). Tracks supplier-funded income across three contract
+V2 rewrite of the pre-rewrite v1 module, which was removed on 2026-12-02
+(v1 UI and v1 API routes; the v1 tables are still in the database). Tracks supplier-funded income across three contract
 types: DC/Rebate (order-based), Display Fee (branch-based), and Promotion
 (manual entry). Two roles use overlapping views of the same data:
 **Purchasing** sets up contracts and posts settlements; **Accounting**

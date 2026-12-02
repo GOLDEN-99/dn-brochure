@@ -5,7 +5,7 @@ import { ModalLayoutComponent } from "../../../components/modal/modal-layout/mod
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { SearchSupplierComponent } from "../../../components/inbound-outbound/search-supplier/search-supplier.component";
 import { IbobCompService } from '../../../service/supplier/ibob-comp.service';
-import { TOIComp } from '../../../service/other-income/company.service';
+import { TSupplierComp } from '../../../types/ibob-supplier.type';
 import { TMaybe } from '../../../types';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { filter, map, takeUntil, tap } from 'rxjs';
@@ -44,7 +44,7 @@ export class StepThreePageComponent extends BaseSupplierForm implements OnInit, 
   private compService = inject(IbobCompService)
   compGroup = this.compService.compGroup
   updator = this.formService.updator
-  onSelectParentComp({ compCode, compName }: TOIComp) {
+  onSelectParentComp({ compCode, compName }: TSupplierComp) {
     this.formState.update(prev => ({ ...prev, parentCompCode: compCode, parentCompName: compName }))
     this.modalService.dismissAll()
   }
