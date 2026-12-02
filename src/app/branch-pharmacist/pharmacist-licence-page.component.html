@@ -71,19 +71,27 @@
               <td>{{ r.activeBranchCount > 0 ? r.activeBranchCount : "" }}</td>
               <td>
                 @if (editingCode() === r.emplCode) {
-                  <input
-                    #licenceInput
-                    type="text"
-                    class="form-control form-control-sm"
-                    aria-label="เลขที่ใบอนุญาตเภสัชกร"
-                    [attr.maxlength]="licenceMaxLength"
-                    [value]="draft()"
-                    (input)="draft.set($any($event.target).value)"
-                    (keydown.enter)="save()"
-                    (keydown.escape)="cancel()"
-                  />
+                  <div class="input-group input-group-sm" style="max-width: 9rem">
+                    <span class="input-group-text">ภ.</span>
+                    <input
+                      #licenceInput
+                      type="text"
+                      inputmode="numeric"
+                      autocomplete="off"
+                      class="form-control"
+                      aria-label="เลขที่ใบอนุญาตเภสัชกร ตัวเลข 5 หลัก"
+                      [attr.maxlength]="licenceLength"
+                      [value]="draft()"
+                      (input)="typeDraft($any($event.target))"
+                      (keydown.enter)="save()"
+                      (keydown.escape)="cancel()"
+                    />
+                  </div>
+                  <div class="small mt-1" [class.text-danger]="draftIncomplete()" [class.text-muted]="!draftIncomplete()">
+                    ตัวเลข {{ licenceLength }} หลัก ไม่ต้องพิมพ์ ภ.
+                  </div>
                 } @else if (r.licenceNo) {
-                  {{ r.licenceNo }}
+                  ภ.{{ r.licenceNo }}
                 } @else {
                   <span class="text-danger">ยังไม่ระบุ</span>
                 }

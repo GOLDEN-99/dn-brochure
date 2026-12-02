@@ -45,7 +45,7 @@ describe('PharmacistLicencePageComponent', () => {
   const text = () => (fixture.nativeElement as HTMLElement).textContent ?? ''
 
   it('lists pharmacists and flags the ones without a licence', async () => {
-    await create([pharmacist('3001', { licenceNo: 'ภ.12345' }), pharmacist('3002')])
+    await create([pharmacist('3001', { licenceNo: '12345' }), pharmacist('3002')])
 
     expect(service.getCandidates).toHaveBeenCalledOnceWith(true)
     expect(component.summary()).toEqual({ total: 2, noLicence: 1, hasLicence: 1, assigned: 0 })
@@ -54,20 +54,20 @@ describe('PharmacistLicencePageComponent', () => {
   })
 
   it('puts the caret in the licence box when a row is opened, so typing goes straight in', async () => {
-    await create([pharmacist('3001', { licenceNo: 'ภ.12345' })])
+    await create([pharmacist('3001', { licenceNo: '12345' })])
     const buttons = Array.from(fixture.nativeElement.querySelectorAll('tbody button')) as HTMLButtonElement[]
     buttons.find(b => b.textContent?.trim() === 'แก้ไข')!.click()
     fixture.detectChanges()
     await fixture.whenStable()
 
-    const input = fixture.nativeElement.querySelector('input[aria-label="เลขที่ใบอนุญาตเภสัชกร"]') as HTMLInputElement
+    const input = fixture.nativeElement.querySelector('input[inputmode="numeric"]') as HTMLInputElement
     expect(document.activeElement).toBe(input)
     expect(input.selectionStart).toBe(0)
-    expect(input.selectionEnd).toBe('ภ.12345'.length)
+    expect(input.selectionEnd).toBe('12345'.length)
   })
 
   it('filters by the summary buttons and by search', async () => {
-    await create([pharmacist('3001', { licenceNo: 'ภ.12345' }), pharmacist('3002')])
+    await create([pharmacist('3001', { licenceNo: '12345' }), pharmacist('3002')])
 
     component.setFilter('noLicence')
     expect(component.paged().rows.map(r => r.emplCode)).toEqual(['3002'])
@@ -87,24 +87,45 @@ describe('PharmacistLicencePageComponent', () => {
     expect(text()).toContain('แสดง 101–120 จาก 120 คน')
   })
 
-  it('saves the trimmed licence with the signed-in employee and swaps in the returned row', async () => {
+  it('saves the five digits with the signed-in employee and swaps in the returned row', async () => {
     const row = pharmacist('3002')
     await create([row])
-    service.setPharmacistLicence.and.returnValue(of(pharmacist('3002', { licenceNo: 'ภ.999' })))
+    service.setPharmacistLicence.and.returnValue(of(pharmacist('3002', { licenceNo: '00999' })))
 
     component.edit(row)
     expect(component.changed()).toBeFalse()
-    component.draft.set('  ภ.999 ')
+    component.draft.set('00999')
     component.save()
 
-    expect(service.setPharmacistLicence).toHaveBeenCalledOnceWith('3002', 'ภ.999', '4065')
-    expect(component.rows()[0].licenceNo).toBe('ภ.999')
+    expect(service.setPharmacistLicence).toHaveBeenCalledOnceWith('3002', '00999', '4065')
+    expect(component.rows()[0].licenceNo).toBe('00999')
     expect(component.editingCode()).toBeNull()
     expect(toast.success).toHaveBeenCalled()
   })
 
+  it('keeps only digits in the box and saves only at five of them', async () => {
+    await create([pharmacist('3001')])
+    component.edit(component.rows()[0])
+    fixture.detectChanges()
+    const input = fixture.nativeElement.querySelector('input[inputmode="numeric"]') as HTMLInputElement
+
+    input.value = 'ภ.12a34'
+    input.dispatchEvent(new Event('input'))
+    fixture.detectChanges()
+    expect(input.value).toBe('1234')
+    expect(component.changed()).toBeFalse()
+    expect(component.draftIncomplete()).toBeTrue()
+    component.save()
+    expect(service.setPharmacistLicence).not.toHaveBeenCalled()
+
+    input.value = '1234567'
+    input.dispatchEvent(new Event('input'))
+    expect(input.value).toBe('12345')
+    expect(component.changed()).toBeTrue()
+  })
+
   it('clears only on the second click', async () => {
-    const row = pharmacist('3001', { licenceNo: 'ภ.12345' })
+    const row = pharmacist('3001', { licenceNo: '12345' })
     await create([row])
     service.clearPharmacistLicence.and.returnValue(of(pharmacist('3001')))
 
@@ -121,16 +142,16 @@ describe('PharmacistLicencePageComponent', () => {
     const row = pharmacist('3002')
     await create([row])
     service.setPharmacistLicence.and.returnValue(throwError(() => new HttpErrorResponse({
-      status: 400, error: { message: 'Validation failed', errors: { licenceNo: ['เลขที่ใบอนุญาตยาวเกิน 30 ตัวอักษร'] } },
+      status: 400, error: { message: 'Validation failed', errors: { pharmacistCode: ['พนักงานรหัส 3002 ไม่ได้อยู่ในกลุ่มเภสัชกร'] } },
     })))
 
     component.edit(row)
-    component.draft.set('x')
+    component.draft.set('12345')
     component.save()
     fixture.detectChanges()
 
-    expect(component.rowError()).toBe('เลขที่ใบอนุญาตยาวเกิน 30 ตัวอักษร')
-    expect(text()).toContain('ยาวเกิน 30')
+    expect(component.rowError()).toBe('พนักงานรหัส 3002 ไม่ได้อยู่ในกลุ่มเภสัชกร')
+    expect(text()).toContain('ไม่ได้อยู่ในกลุ่มเภสัชกร')
     expect(component.rows()[0].licenceNo).toBeNull()
     expect(component.busy()).toBeNull()
     expect(toast.danger).toHaveBeenCalled()

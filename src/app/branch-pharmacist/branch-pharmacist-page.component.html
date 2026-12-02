@@ -88,7 +88,7 @@
                   }
                   <div class="small text-muted">
                     @if (b.pharmacistLicenceNo) {
-                      ภ. {{ b.pharmacistLicenceNo }}
+                      ภ.{{ b.pharmacistLicenceNo }}
                     } @else {
                       ยังไม่มีเลข ภ.
                     }
@@ -180,7 +180,7 @@
                               {{ c.emplCode }} {{ c.emplName }}
                               <span class="opacity-75">· {{ groupLabel[c.emplGroupCode] }}</span>
                               @if (c.licenceNo) {
-                                <span class="opacity-75">· ภ. {{ c.licenceNo }}</span>
+                                <span class="opacity-75">· ภ.{{ c.licenceNo }}</span>
                               }
                               @if (c.activeBranchCount > 0) {
                                 <span class="badge text-bg-secondary ms-1">ประจำอยู่ {{ c.activeBranchCount }} สาขา</span>

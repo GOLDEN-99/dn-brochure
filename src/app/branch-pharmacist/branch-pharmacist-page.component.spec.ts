@@ -141,10 +141,10 @@ describe('BranchPharmacistPageComponent', () => {
 
   it('shows the assigned pharmacist licence, or says it is missing', async () => {
     await create([
-      branch('1', { ...WITH_PHARMACIST, pharmacistLicenceNo: 'ภ.12345' }),
+      branch('1', { ...WITH_PHARMACIST, pharmacistLicenceNo: '12345' }),
       branch('2', { ...WITH_PHARMACIST }),
     ])
-    expect(text()).toContain('ภ. ภ.12345')
+    expect(text()).toContain('ภ.12345')
     expect(text()).toContain('ยังไม่มีเลข ภ.')
   })
 

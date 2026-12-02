@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { TBranchFilter, TBranchPharmacist, TBranchSummary, TPharmacistCandidate, TPharmacistFilter, TPharmacistSummary } from './branch-pharmacist.types';
+import { PHARMACIST_LICENCE_NO_LENGTH, TBranchFilter, TBranchPharmacist, TBranchSummary, TPharmacistCandidate, TPharmacistFilter, TPharmacistSummary } from './branch-pharmacist.types';
 
 /** A branch can print the ข.ย. registers only with a pharmacist; the licence also feeds the drug label. */
 export const isReady = (b: TBranchPharmacist) =>
@@ -97,3 +97,11 @@ export function pageOf<T>(rows: readonly T[], page: number, size = PHARMACIST_PA
   const slice = rows.slice(start, start + size)
   return { rows: slice, page: current, pageCount, total: rows.length, from: slice.length ? start + 1 : 0, to: start + slice.length }
 }
+
+/** Same rule as the API: exactly five ASCII digits. Thai digits and a typed "ภ." do not pass. */
+export const isPharmacistLicenceNo = (value: string) =>
+  new RegExp(`^[0-9]{${PHARMACIST_LICENCE_NO_LENGTH}}$`).test(value)
+
+/** What the licence box keeps of what was typed or pasted: ASCII digits only, at most five. */
+export const pharmacistLicenceDigits = (value: string) =>
+  value.replace(/[^0-9]/g, '').slice(0, PHARMACIST_LICENCE_NO_LENGTH)
