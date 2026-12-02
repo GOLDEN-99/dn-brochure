@@ -1,0 +1,17 @@
+// Shared look of both supplier pages: one column, 16px gutter, never wider than a phone-ish card on desktop.
+.supplier-page {
+  display: block;
+  box-sizing: border-box;
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 1rem;
+
+  &__choices {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.card-body {
+  display: flex;
+  flex-direction: column;
+}

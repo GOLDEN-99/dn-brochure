@@ -1,0 +1,202 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+import { Observable, of, throwError } from 'rxjs';
+import { SupplierBookingApiService } from '../../../services/supplier-booking-api.service';
+import {
+  TSupplierAvailability,
+  TSupplierBookingInfo,
+  TSupplierCurrentBooking,
+} from '../../../../shared/types/supplier.type';
+import { SupplierBookingPageComponent } from './supplier-booking-page.component';
+
+const INFO: TSupplierBookingInfo = {
+  supplierName: 'บริษัท ตัวอย่าง', compType: 'HU', orderNumb: 'PO1', orderDate: '2026-11-30', poOpen: true,
+  warehouseCode: 'BMS', warehouseName: 'คลังบุญมีทรัพย์', sizeMMinBills: 2, sizeLMinBills: 6,
+  bookableFrom: '2026-12-02', bookableTo: '2026-12-15',
+  windows: [
+    { id: 1, label: '08:00–10:00', startMinute: 480, endMinute: 600 },
+    { id: 2, label: '10:00–12:00', startMinute: 600, endMinute: 720 },
+  ],
+  currentBooking: null,
+}
+
+const AVAIL: TSupplierAvailability[] = [
+  { windowId: 1, label: '08:00–10:00', capacityUnits: 6, usedUnits: 6, remainingUnits: 0 },
+  { windowId: 2, label: '10:00–12:00', capacityUnits: 6, usedUnits: 1, remainingUnits: 5 },
+]
+
+const BOOKING: TSupplierCurrentBooking = {
+  visitId: 9, visitDate: '2026-12-02', windowId: 2, windowLabel: '10:00–12:00', status: 'BOOKED', billCount: 3,
+  sizeClass: 'M', orders: [{ compType: 'HU', orderNumb: 'PO1' }, { compType: 'DN', orderNumb: 'D7' }],
+}
+
+describe('SupplierBookingPageComponent', () => {
+  let fixture: ComponentFixture<SupplierBookingPageComponent>
+  let api: jasmine.SpyObj<SupplierBookingApiService>
+
+  const el = () => fixture.nativeElement as HTMLElement
+  const q = <T extends HTMLElement>(id: string) => el().querySelector<T>(`[data-testid="${id}"]`)
+  const type = (id: string, value: string) => {
+    const input = q<HTMLInputElement>(id)!
+    input.value = value
+    input.dispatchEvent(new Event('input'))
+  }
+
+  const create = (token: string | null = 'tok', info: Observable<TSupplierBookingInfo> = of(INFO)) => {
+    api = jasmine.createSpyObj<SupplierBookingApiService>('SupplierBookingApiService',
+      ['getBooking', 'getAvailability', 'book', 'cancel'])
+    api.getBooking.and.returnValue(info)
+    api.getAvailability.and.returnValue(of(AVAIL))
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: SupplierBookingApiService, useValue: api },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: new Map(token === null ? [] : [['t', token]]) } } },
+      ],
+    })
+    fixture = TestBed.createComponent(SupplierBookingPageComponent)
+    fixture.detectChanges()
+  }
+
+  it('without a token shows the invalid-link state with a way back to the entry page', () => {
+    create(null)
+    expect(api.getBooking).not.toHaveBeenCalled()
+    expect(q('booking-invalid-link')).toBeTruthy()
+    expect(q<HTMLAnchorElement>('booking-to-entry')!.getAttribute('href')).toBe('/inbound-outbound/supplier')
+  })
+
+  it('a 401 is an invalid link, a 503 is unavailable', () => {
+    create('tok', throwError(() => new HttpErrorResponse({ status: 401 })))
+    expect(q('booking-invalid-link')).toBeTruthy()
+    TestBed.resetTestingModule()
+    create('tok', throwError(() => new HttpErrorResponse({ status: 503 })))
+    expect(q('booking-unavailable')).toBeTruthy()
+  })
+
+  it('a closed PO with no booking cannot be booked', () => {
+    create('tok', of({ ...INFO, poOpen: false }))
+    expect(q('booking-closed-po')).toBeTruthy()
+    expect(q('booking-submit')).toBeNull()
+  })
+
+  it('shows the form with the first bookable date, limited by min/max, and loads its availability', () => {
+    create()
+    const date = q<HTMLInputElement>('booking-date')!
+    expect(date.min).toBe('2026-12-02')
+    expect(date.max).toBe('2026-12-15')
+    expect(date.value).toBe('2026-12-02')
+    expect(api.getAvailability).toHaveBeenCalledWith('tok', '2026-12-02')
+    expect(q('booking-supplier')!.textContent).toContain('บริษัท ตัวอย่าง')
+  })
+
+  it('disables a full window and reloads availability when the date changes', () => {
+    create()
+    expect(q<HTMLButtonElement>('booking-window-1')!.disabled).toBeTrue()
+    expect(q<HTMLButtonElement>('booking-window-2')!.disabled).toBeFalse()
+    const date = q<HTMLInputElement>('booking-date')!
+    date.value = '2026-12-03'
+    date.dispatchEvent(new Event('change'))
+    expect(api.getAvailability).toHaveBeenCalledWith('tok', '2026-12-03')
+  })
+
+  it('previews the size from the bill count', () => {
+    create()
+    expect(q('booking-size-preview')!.textContent).toContain('เล็ก')
+    type('booking-bill-count', '7')
+    fixture.detectChanges()
+    expect(q('booking-size-preview')!.textContent).toContain('ใหญ่')
+  })
+
+  it('adds and removes extra PO rows, capped at 30', () => {
+    create()
+    q('booking-extra-add')!.click()
+    q('booking-extra-add')!.click()
+    fixture.detectChanges()
+    expect(q('booking-extra-numb-1')).toBeTruthy()
+    q('booking-extra-remove-0')!.click()
+    fixture.detectChanges()
+    expect(q('booking-extra-numb-1')).toBeNull()
+    for (let i = 0; i < 40; i++) fixture.componentInstance.addExtra()
+    expect(fixture.componentInstance.extraRows().length).toBe(30)
+  })
+
+  it('refuses to submit without a window and sends nothing', () => {
+    create()
+    q('booking-submit')!.click()
+    fixture.detectChanges()
+    expect(api.book).not.toHaveBeenCalled()
+    expect(q('booking-error')!.textContent).toContain('ช่วงเวลา')
+  })
+
+  it('books and shows the confirmation', () => {
+    create()
+    api.book.and.returnValue(of(BOOKING))
+    q('booking-window-2')!.click()
+    type('booking-bill-count', '3')
+    q('booking-extra-add')!.click()
+    fixture.detectChanges()
+    type('booking-extra-numb-0', ' D7 ')
+    const comp = q<HTMLSelectElement>('booking-extra-comp-0')!
+    comp.value = 'DN'
+    comp.dispatchEvent(new Event('change'))
+    type('booking-phone', '0812345678')
+    q('booking-submit')!.click()
+    fixture.detectChanges()
+
+    expect(api.book).toHaveBeenCalledWith({
+      token: 'tok', visitDate: '2026-12-02', windowId: 2, billCount: 3,
+      extraOrders: [{ compType: 'DN', orderNumb: 'D7' }], driverPhone: '0812345678', note: null,
+    })
+    expect(q('booking-confirmation')).toBeTruthy()
+    expect(q('booked-window')!.textContent).toContain('10:00–12:00')
+    expect(q('booked-orders')!.textContent).toContain('DN D7')
+  })
+
+  it('on a 409 shows the server message and reloads availability', () => {
+    create()
+    api.book.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { error: 'ช่วงเวลานี้เต็มแล้ว' } })))
+    q('booking-window-2')!.click()
+    fixture.detectChanges()
+    api.getAvailability.calls.reset()
+    q('booking-submit')!.click()
+    fixture.detectChanges()
+    expect(q('booking-error')!.textContent).toContain('ช่วงเวลานี้เต็มแล้ว')
+    expect(api.getAvailability).toHaveBeenCalledTimes(1)
+    expect(fixture.componentInstance.windowId()).toBeNull()
+  })
+
+  describe('booked', () => {
+    beforeEach(() => create('tok', of({ ...INFO, currentBooking: BOOKING })))
+
+    it('shows the existing booking and cancels in two clicks', () => {
+      expect(q('booking-confirmation')).toBeTruthy()
+      api.cancel.and.returnValue(of(undefined))
+      api.getBooking.and.returnValue(of(INFO))
+      q('booking-cancel')!.click()
+      fixture.detectChanges()
+      expect(api.cancel).not.toHaveBeenCalled()
+      expect(q('booking-cancel')!.textContent).toContain('กดอีกครั้ง')
+      q('booking-cancel')!.click()
+      fixture.detectChanges()
+      expect(api.cancel).toHaveBeenCalledOnceWith('tok')
+      expect(q('booking-submit')).toBeTruthy()
+    })
+  })
+
+  it('hides cancel once the truck has checked in', () => {
+    create('tok', of({ ...INFO, currentBooking: { ...BOOKING, status: 'WAITING' } }))
+    expect(q('booking-confirmation')).toBeTruthy()
+    expect(q('booking-cancel')).toBeNull()
+  })
+
+  it('never writes the token to the console or to storage', () => {
+    const log = spyOn(console, 'log')
+    const error = spyOn(console, 'error')
+    const setItem = spyOn(Storage.prototype, 'setItem')
+    create()
+    expect(log).not.toHaveBeenCalled()
+    expect(error).not.toHaveBeenCalled()
+    expect(setItem).not.toHaveBeenCalled()
+  })
+})

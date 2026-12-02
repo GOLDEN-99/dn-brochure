@@ -1,0 +1,171 @@
+<main class="supplier-page">
+  <h1 class="h3">จองคิวส่งสินค้า</h1>
+
+  @let v = view();
+
+  @if (v.kind === 'loading') {
+    <p class="text-muted" data-testid="booking-loading">กำลังโหลด...</p>
+  }
+
+  @if (v.kind === 'invalidLink') {
+    <div class="alert alert-warning" role="alert" data-testid="booking-invalid-link">
+      <p class="mb-2">ลิงก์นี้ใช้ไม่ได้หรือหมดอายุแล้ว</p>
+      <a class="btn btn-primary btn-lg w-100" routerLink="/inbound-outbound/supplier" data-testid="booking-to-entry">
+        กรอกเลขที่ PO และยอดรวมเพื่อเข้าใหม่
+      </a>
+    </div>
+  }
+
+  @if (v.kind === 'unavailable') {
+    <div class="alert alert-danger" role="alert" data-testid="booking-unavailable">
+      <p class="mb-2">ขณะนี้ระบบจองคิวยังไม่พร้อมให้บริการ กรุณาลองใหม่ภายหลัง</p>
+      <button type="button" class="btn btn-outline-danger btn-lg w-100" (click)="load()">ลองอีกครั้ง</button>
+    </div>
+  }
+
+  @if (v.kind === 'closedPo') {
+    <div class="alert alert-info" role="alert" data-testid="booking-closed-po">
+      ใบสั่งซื้อ {{ v.info.compType }} {{ v.info.orderNumb }} ปิดแล้ว จึงไม่สามารถจองคิวได้
+      หากมีข้อสงสัยกรุณาติดต่อฝ่ายจัดซื้อ
+    </div>
+  }
+
+  @if (v.kind === 'form') {
+    <form class="card card-body gap-3" (submit)="$event.preventDefault(); submit()" novalidate>
+      <div>
+        <div class="fw-semibold" data-testid="booking-supplier">{{ v.info.supplierName }}</div>
+        <div class="text-muted">
+          ใบสั่งซื้อ {{ compLabel[v.info.compType] }} {{ v.info.orderNumb }}
+          @if (v.info.orderDate) { · {{ dateLabel(v.info.orderDate) }} }
+        </div>
+        <div class="text-muted small">ส่งที่ {{ v.info.warehouseName }}</div>
+      </div>
+
+      <div>
+        <label class="form-label" for="visit-date">วันที่นำสินค้ามาส่ง</label>
+        <input id="visit-date" type="date" class="form-control form-control-lg" data-testid="booking-date"
+          [min]="v.info.bookableFrom" [max]="v.info.bookableTo" [value]="date()"
+          (change)="onDateInput($any($event.target).value)">
+        <div class="form-text">จองล่วงหน้าได้ตั้งแต่ {{ dateLabel(v.info.bookableFrom) }} ถึง {{ dateLabel(v.info.bookableTo) }}</div>
+      </div>
+
+      <fieldset>
+        <legend class="form-label fs-6">ช่วงเวลาที่รถจะมาถึง</legend>
+        @if (!date()) {
+          <p class="text-muted mb-0">เลือกวันที่ก่อน</p>
+        } @else if (availabilityLoading()) {
+          <p class="text-muted mb-0" data-testid="booking-availability-loading">กำลังตรวจสอบช่วงเวลาว่าง...</p>
+        } @else if (availabilityFailed()) {
+          <p class="text-danger mb-0" data-testid="booking-availability-error">โหลดช่วงเวลาไม่สำเร็จ กรุณาเลือกวันที่อีกครั้ง</p>
+        } @else {
+          <div class="d-grid gap-2">
+            @for (c of choices(); track c.id) {
+              <button type="button" class="btn btn-lg text-start supplier-page__window"
+                [class.btn-primary]="windowId() === c.id" [class.btn-outline-primary]="windowId() !== c.id"
+                [disabled]="c.full" [attr.aria-pressed]="windowId() === c.id"
+                [attr.data-testid]="'booking-window-' + c.id" (click)="pickWindow(c.id)">
+                <span>{{ c.label }}</span>
+                <small class="d-block">{{ c.full ? 'เต็มแล้ว' : 'ว่าง ' + c.remaining }}</small>
+              </button>
+            }
+          </div>
+        }
+      </fieldset>
+
+      <div>
+        <label class="form-label" for="bill-count">จำนวนบิล (ใบส่งของ/ใบกำกับภาษี) บนรถคันนี้</label>
+        <input id="bill-count" type="number" min="1" max="200" inputmode="numeric"
+          class="form-control form-control-lg" data-testid="booking-bill-count"
+          [value]="billCount()" (input)="billCount.set($any($event.target).value)">
+        <div class="form-text">
+          นับจำนวนใบส่งของหรือใบกำกับภาษีทั้งหมดที่รถนำมาส่ง เป็นการประมาณการเท่านั้น
+          @if (sizePreview(); as size) {
+            <span data-testid="booking-size-preview"> · ขนาดงาน: <strong>{{ size }}</strong></span>
+          }
+        </div>
+      </div>
+
+      <div>
+        <div class="form-label">ใบสั่งซื้ออื่นบนรถคันเดียวกัน (ถ้ามี)</div>
+        <div class="form-text mb-2">ถ้ารถคันนี้ส่งสินค้าตาม PO หลายใบ ให้เพิ่มเลขที่ PO ที่เหลือ (ไม่ต้องใส่ PO ข้างต้นซ้ำ)</div>
+        @for (row of extraRows(); track row.id; let i = $index) {
+          <div class="d-flex gap-2 mb-2 supplier-page__extra">
+            <select class="form-select form-select-lg" [attr.aria-label]="'บริษัทของ PO ที่ ' + (i + 2)"
+              [attr.data-testid]="'booking-extra-comp-' + i" (change)="patchExtra(row.id, { compType: $any($event.target).value })">
+              @for (c of compTypes; track c) {
+                <option [value]="c" [selected]="row.compType === c">{{ c }}</option>
+              }
+            </select>
+            <input class="form-control form-control-lg" autocomplete="off" [attr.aria-label]="'เลขที่ PO ที่ ' + (i + 2)"
+              [attr.data-testid]="'booking-extra-numb-' + i" [value]="row.orderNumb"
+              (input)="patchExtra(row.id, { orderNumb: $any($event.target).value })">
+            <button type="button" class="btn btn-outline-danger btn-lg" aria-label="ลบ PO นี้"
+              [attr.data-testid]="'booking-extra-remove-' + i" (click)="removeExtra(row.id)">&times;</button>
+          </div>
+        }
+        <button type="button" class="btn btn-outline-secondary" data-testid="booking-extra-add"
+          [disabled]="extraRows().length >= maxExtraOrders" (click)="addExtra()">+ เพิ่ม PO</button>
+      </div>
+
+      <div>
+        <label class="form-label" for="driver-phone">เบอร์โทรคนขับ (ถ้ามี)</label>
+        <input id="driver-phone" type="tel" class="form-control form-control-lg" data-testid="booking-phone"
+          autocomplete="tel" [value]="driverPhone()" (input)="driverPhone.set($any($event.target).value)">
+      </div>
+
+      <div>
+        <label class="form-label" for="note">หมายเหตุ (ถ้ามี)</label>
+        <textarea id="note" rows="2" class="form-control form-control-lg" data-testid="booking-note"
+          [value]="note()" (input)="note.set($any($event.target).value)"></textarea>
+      </div>
+
+      @if (error()) {
+        <div class="alert alert-danger mb-0" role="alert" data-testid="booking-error">{{ error() }}</div>
+      }
+
+      <button type="submit" class="btn btn-primary btn-lg" data-testid="booking-submit" [disabled]="submitting()">
+        {{ submitting() ? 'กำลังจอง...' : 'ยืนยันการจอง' }}
+      </button>
+    </form>
+  }
+
+  @if (v.kind === 'booked') {
+    <section class="card card-body gap-3" data-testid="booking-confirmation">
+      <div class="alert alert-success mb-0">
+        <strong>จองคิวเรียบร้อยแล้ว</strong>
+        <div>{{ v.info.supplierName }}</div>
+      </div>
+      <dl class="mb-0">
+        <dt>วันที่</dt>
+        <dd data-testid="booked-date">{{ dateLabel(v.booking.visitDate) }}</dd>
+        <dt>ช่วงเวลา</dt>
+        <dd data-testid="booked-window">{{ v.booking.windowLabel ?? '-' }}</dd>
+        <dt>จำนวนบิล</dt>
+        <dd data-testid="booked-bills">{{ v.booking.billCount }} (ขนาดงาน {{ sizeLabel[v.booking.sizeClass] }})</dd>
+        <dt>ใบสั่งซื้อบนรถคันนี้</dt>
+        <dd data-testid="booked-orders">
+          @for (o of v.booking.orders; track refLabel(o)) {
+            <span class="badge text-bg-light border me-1 fs-6 fw-normal">{{ refLabel(o) }}</span>
+          }
+        </dd>
+      </dl>
+      <p class="mb-0">
+        กรุณามาถึงภายในช่วงเวลาที่จอง (ก่อนหรือหลังได้ไม่เกิน 30 นาที)
+        รถที่จองไว้และมาตรงเวลาจะได้รับการเรียกเข้าลงสินค้าก่อน
+      </p>
+
+      @if (cancelError()) {
+        <div class="alert alert-danger mb-0" role="alert" data-testid="booking-cancel-error">{{ cancelError() }}</div>
+      }
+
+      @if (v.booking.status === 'BOOKED') {
+        <button type="button" class="btn btn-lg" data-testid="booking-cancel"
+          [class.btn-outline-danger]="!cancelArmed()" [class.btn-danger]="cancelArmed()"
+          [disabled]="cancelling()" (click)="cancel()">
+          {{ cancelArmed() ? 'กดอีกครั้งเพื่อยืนยันการยกเลิก' : 'ยกเลิกการจอง' }}
+        </button>
+        <p class="text-muted small mb-0">ถ้าต้องการเปลี่ยนวันหรือเวลา ให้ยกเลิกแล้วจองใหม่</p>
+      }
+    </section>
+  }
+</main>

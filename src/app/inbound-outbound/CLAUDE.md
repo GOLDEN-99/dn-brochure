@@ -10,7 +10,8 @@ The rule, the survey numbers behind it and what is still undecided live with the
 
 ## What exists
 
-Only the **warehouse** role so far: `/inbound-outbound/warehouse/board`.
+Two roles: **warehouse** `/inbound-outbound/warehouse/board` (employee gate) and **supplier**
+`/inbound-outbound/supplier` + `/inbound-outbound/supplier/booking?t=<token>` (public, no gate).
 
 ```
 src/app/inbound-outbound/
@@ -21,13 +22,21 @@ src/app/inbound-outbound/
 │   │   ├── forms/walk-in-check-in-form/   Truck without a booking
 │   │   └── pages/receiving-board-page/    Check-in, queue, gates — the gate-house screen
 │   └── services/receiving-api.service.ts
+├── supplier/                            Public: no employee, no internal links
+│   ├── supplier.routes.ts
+│   ├── components/pages/
+│   │   ├── supplier-entry-page/         Company + PO number + PO total -> session -> booking page
+│   │   └── supplier-booking-page/       Pick date/window, bill count, extra POs; confirmation + cancel
+│   └── services/supplier-booking-api.service.ts
 └── shared/
     ├── libs/receiving.util.ts           Labels, size preview, gate split, error text (pure, tested)
-    └── types/receiving.type.ts
+    ├── libs/supplier-booking.util.ts    Page-state mapping, baht parsing, extra-PO cleaning (pure, tested)
+    └── types/receiving.type.ts, supplier.type.ts
 ```
 
-Purchasing (arrival memo per PO) and supplier (confirmation page from the PO e-mail) are the next
-subtrees; they mount beside `WAREHOUSE_ROUTES`.
+Purchasing (arrival memo per PO) is the next subtree; it mounts beside `WAREHOUSE_ROUTES`.
+`INBOUND_OUTBOUND_ROUTES` lists the public supplier route BEFORE the gated one (same path prefix; the
+router backtracks into the gated route for `warehouse/...`).
 
 ## Rules worth knowing before changing the board
 
@@ -49,6 +58,24 @@ subtrees; they mount beside `WAREHOUSE_ROUTES`.
   warehouse. The size cut points come from `GET /config`, never hardcode them.
 - The supplier name is free text on purpose: a distributor truck (Zuellig, DKSH, DKLL) carries many
   vendor codes, and one truck can carry DN and HU bills together.
+
+## Rules for the supplier pages
+
+- **Anonymous.** The credential is a signed token bound to one PO (30 days). It lives in the URL
+  (`?t=`) only: never `console.*`, never localStorage/sessionStorage, never put it in a route title.
+- **One state signal.** The booking page is a discriminated union `TSupplierBookingView`
+  (loading | invalidLink | unavailable | closedPo | form | booked); do not add booleans beside it.
+  401 anywhere means invalidLink (link back to the entry page); 503/network means unavailable.
+- **The entry page never reveals whether a PO exists:** 404 (not found and total mismatch) shows
+  one text, `SESSION_NOT_FOUND_TEXT`.
+- A full window is disabled, but the API has the last word: a 409 shows its `{ error }` text and
+  reloads availability. Bill count is an estimate; the size preview reuses `classifyBills` with the
+  cut points from the booking response.
+- Extra POs (other POs on the same truck, max 30) are cleaned client-side by `cleanExtraOrders`
+  (blank dropped, repeats and the token's own PO refused).
+- Cancel is two clicks (arm, confirm), shown only while status is BOOKED. Changing a booking is
+  cancel + book again.
+- No employee header, no links into the internal app.
 
 ## Not to be confused with
 

@@ -1,0 +1,43 @@
+<main class="supplier-page">
+  <h1 class="h3">จองคิวส่งสินค้า</h1>
+  <p class="text-muted">ใช้ใบสั่งซื้อ (PO) ของคุณเพื่อจองช่วงเวลาที่รถจะมาส่งสินค้าที่คลัง ไม่ต้องสมัครสมาชิก</p>
+
+  <form class="card card-body gap-3" (submit)="$event.preventDefault(); submit()" novalidate>
+    <fieldset>
+      <legend class="form-label fs-6">บริษัทที่ออกใบสั่งซื้อ</legend>
+      <div class="d-grid gap-2 supplier-page__choices">
+        @for (c of companies; track c) {
+          <button type="button" class="btn btn-lg" [class.btn-primary]="compType() === c"
+            [class.btn-outline-primary]="compType() !== c" [attr.aria-pressed]="compType() === c"
+            [attr.data-testid]="'entry-comp-' + c" (click)="compType.set(c)">
+            {{ compLabel[c] }}
+          </button>
+        }
+      </div>
+    </fieldset>
+
+    <div>
+      <label class="form-label" for="po-number">เลขที่ใบสั่งซื้อ (PO)</label>
+      <input id="po-number" class="form-control form-control-lg" data-testid="entry-order-numb" autocomplete="off"
+        autocapitalize="characters" [value]="orderNumb()" (input)="orderNumb.set($any($event.target).value)">
+    </div>
+
+    <div>
+      <label class="form-label" for="po-total">ยอดรวมของใบสั่งซื้อ (บาท)</label>
+      <input id="po-total" class="form-control form-control-lg" data-testid="entry-total" inputmode="decimal"
+        autocomplete="off" [value]="total()" (input)="total.set($any($event.target).value)">
+      <div class="form-text">
+        เลขที่ PO และยอดรวม (ยอดสุทธิ รวม VAT) อยู่ที่มุมบนและท้ายใบสั่งซื้อ ตัดเศษสตางค์ได้
+        หรือกดลิงก์ในอีเมลใบสั่งซื้อเพื่อเข้าได้ทันที
+      </div>
+    </div>
+
+    @if (error()) {
+      <div class="alert alert-danger mb-0" role="alert" data-testid="entry-error">{{ error() }}</div>
+    }
+
+    <button type="submit" class="btn btn-primary btn-lg" data-testid="entry-submit" [disabled]="submitting()">
+      {{ submitting() ? 'กำลังตรวจสอบ...' : 'ต่อไป' }}
+    </button>
+  </form>
+</main>
