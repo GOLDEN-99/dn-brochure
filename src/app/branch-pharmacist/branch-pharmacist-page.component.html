@@ -11,6 +11,7 @@
       @if (employee(); as me) {
         <span class="small text-muted">ผู้ทำรายการ: {{ me.emplCode }} {{ me.emplName }}</span>
       }
+      <a routerLink="/pharmacist-licence" class="btn btn-sm btn-outline-primary">เลขที่ใบอนุญาตเภสัชกร (ภ.)</a>
       <button type="button" class="btn btn-sm btn-outline-secondary" (click)="load()" [disabled]="loading()">
         <i class="bi bi-arrow-repeat me-1"></i> รีเฟรช
       </button>
@@ -85,6 +86,13 @@
                   @if (b.pharmacistEligible === false) {
                     <span class="badge text-bg-warning ms-1" title="พ้นสภาพพนักงาน หรือไม่อยู่ในกลุ่มเภสัชกรแล้ว">ต้องตรวจสอบ</span>
                   }
+                  <div class="small text-muted">
+                    @if (b.pharmacistLicenceNo) {
+                      ภ.{{ b.pharmacistLicenceNo }}
+                    } @else {
+                      ยังไม่มีเลข ภ.
+                    }
+                  </div>
                 } @else {
                   <span class="text-danger">ยังไม่กำหนด</span>
                 }
@@ -171,6 +179,9 @@
                             >
                               {{ c.emplCode }} {{ c.emplName }}
                               <span class="opacity-75">· {{ groupLabel[c.emplGroupCode] }}</span>
+                              @if (c.licenceNo) {
+                                <span class="opacity-75">· ภ.{{ c.licenceNo }}</span>
+                              }
                               @if (c.activeBranchCount > 0) {
                                 <span class="badge text-bg-secondary ms-1">ประจำอยู่ {{ c.activeBranchCount }} สาขา</span>
                               }
