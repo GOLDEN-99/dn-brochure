@@ -1,11 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { TBranchFilter, TBranchPharmacist, TPharmacistCandidate } from './branch-pharmacist.types';
-import { apiErrorMessage, CANDIDATE_PAGE_SIZE, filterBranches, isReady, searchCandidates, summarize } from './branch-pharmacist.util';
+import { TBranchFilter, TBranchPharmacist, TPharmacistCandidate, TPharmacistFilter } from './branch-pharmacist.types';
+import { apiErrorMessage, CANDIDATE_PAGE_SIZE, filterBranches, filterPharmacists, isReady, pageOf, PHARMACIST_PAGE_SIZE, searchCandidates, summarize, summarizePharmacists } from './branch-pharmacist.util';
 
 const branch = (code: string, over: Partial<TBranchPharmacist> = {}): TBranchPharmacist => ({
   branchCode: code, branchName: 'สาขา ' + code, isGpp: false,
   licenceNo: null, licenceUpdatedBy: null, licenceUpdatedAt: null,
-  assignmentId: null, pharmacistCode: null, pharmacistName: null, pharmacistEligible: null,
+  assignmentId: null, pharmacistCode: null, pharmacistName: null, pharmacistEligible: null, pharmacistLicenceNo: null,
   assignedAt: null, assignedBy: null,
   ...over,
 })
@@ -43,6 +43,7 @@ describe('branch-pharmacist util', () => {
   it('pages the picker and leaves out the pharmacist already at the branch', () => {
     const candidates: TPharmacistCandidate[] = Array.from({ length: 30 }, (_, i) => ({
       emplCode: String(3000 + i), emplName: 'เภสัช ' + i, emplGroupCode: 6, homeBranchCode: null, activeBranchCount: 0,
+      licenceNo: null, licenceUpdatedBy: null, licenceUpdatedAt: null,
     }))
     const all = searchCandidates(candidates, '', '3000')
     expect(all.total).toBe(29)
@@ -59,5 +60,48 @@ describe('branch-pharmacist util', () => {
     expect(apiErrorMessage(missing)).toBe('ไม่พบสาขา 999')
     expect(apiErrorMessage(new HttpErrorResponse({ status: 0 }))).toBeNull()
     expect(apiErrorMessage(new HttpErrorResponse({ status: 400, error: { message: 'Validation failed' } }))).toBeNull()
+  })
+})
+
+const pharmacist = (code: string, over: Partial<TPharmacistCandidate> = {}): TPharmacistCandidate => ({
+  emplCode: code, emplName: 'เภสัช ' + code, emplGroupCode: 6, homeBranchCode: null, activeBranchCount: 0,
+  licenceNo: null, licenceUpdatedBy: null, licenceUpdatedAt: null,
+  ...over,
+})
+
+const PHARMACISTS = [
+  pharmacist('3001', { licenceNo: 'ภ.12345', activeBranchCount: 1 }),
+  pharmacist('3002', { licenceNo: 'ภ.67890' }),
+  pharmacist('3003', { activeBranchCount: 2 }),
+  pharmacist('3004'),
+]
+
+describe('pharmacist licence util', () => {
+  it('summarizes licence coverage and assignments', () => {
+    expect(summarizePharmacists(PHARMACISTS)).toEqual({ total: 4, noLicence: 2, hasLicence: 2, assigned: 2 })
+  })
+
+  it('filters by licence state and assignment', () => {
+    const codes = (f: TPharmacistFilter) => filterPharmacists(PHARMACISTS, '', f).map(r => r.emplCode)
+    expect(codes('all')).toEqual(['3001', '3002', '3003', '3004'])
+    expect(codes('noLicence')).toEqual(['3003', '3004'])
+    expect(codes('hasLicence')).toEqual(['3001', '3002'])
+    expect(codes('assigned')).toEqual(['3001', '3003'])
+  })
+
+  it('searches code, name and licence number within the filter', () => {
+    expect(filterPharmacists(PHARMACISTS, ' 67890 ', 'all').map(r => r.emplCode)).toEqual(['3002'])
+    expect(filterPharmacists(PHARMACISTS, 'เภสัช 3003', 'all').map(r => r.emplCode)).toEqual(['3003'])
+    expect(filterPharmacists(PHARMACISTS, '300', 'noLicence').map(r => r.emplCode)).toEqual(['3003', '3004'])
+  })
+
+  it('pages rows and clamps an out-of-range page', () => {
+    const rows = Array.from({ length: 120 }, (_, i) => i)
+    const second = pageOf(rows, 1)
+    expect(second).toEqual(jasmine.objectContaining({ page: 1, pageCount: 3, total: 120, from: 51, to: 100 }))
+    expect(second.rows.length).toBe(PHARMACIST_PAGE_SIZE)
+    expect(pageOf(rows, 99)).toEqual(jasmine.objectContaining({ page: 2, from: 101, to: 120 }))
+    expect(pageOf(rows, -3).from).toBe(1)
+    expect(pageOf([], 0)).toEqual(jasmine.objectContaining({ page: 0, pageCount: 1, from: 0, to: 0 }))
   })
 })

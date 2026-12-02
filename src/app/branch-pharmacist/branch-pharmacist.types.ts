@@ -13,6 +13,8 @@ export type TBranchPharmacist = {
   pharmacistName: string | null
   /** false = the assigned pharmacist has left or is no longer in a pharmacist group; null = nobody assigned. */
   pharmacistEligible: boolean | null
+  /** Personal licence (ภ.) of the assigned pharmacist; null = none set or nobody assigned. */
+  pharmacistLicenceNo: string | null
   assignedAt: string | null
   assignedBy: string | null
 }
@@ -38,6 +40,19 @@ export type TPharmacistCandidate = {
   homeBranchCode: string | null
   /** Branches this person is the active pharmacist of right now. */
   activeBranchCount: number
+  /** The pharmacist's own professional licence (ภ.), printed on the drug label. */
+  licenceNo: string | null
+  licenceUpdatedBy: string | null
+  licenceUpdatedAt: string | null
+}
+
+export type TPharmacistFilter = 'all' | 'noLicence' | 'hasLicence' | 'assigned'
+
+export type TPharmacistSummary = {
+  total: number
+  noLicence: number
+  hasLicence: number
+  assigned: number
 }
 
 export type TBranchFilter = 'all' | 'incomplete' | 'noPharmacist' | 'noLicence' | 'review'
