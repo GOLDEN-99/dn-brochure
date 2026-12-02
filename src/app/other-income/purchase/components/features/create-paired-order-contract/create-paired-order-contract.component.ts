@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { NgbCalendar, NgbDateStruct } from '@ng-bootstrap/ng-bootstrap';
-import { OtherIncomeNotLightPairService } from '../../../services/other-income-not-light-pair.service';
+import { OtherIncomeSupplierPairService } from '../../../services/other-income-supplier-pair.service';
 import { form, FormField } from '@angular/forms/signals';
 import { StepFormComponent } from "../../forms/step-form/step-form.component";
 import { OtherIncomeIncomeSelectComponent } from "../../../../shared/components/other-income-income-select/other-income-income-select.component";
@@ -56,8 +56,7 @@ export class CreatePairedOrderContractComponent {
       singleStep: { min: 0, rate: 0 }
     }
   })
-  private readonly otherIncomeDual = inject(OtherIncomeNotLightPairService)
-  private readonly pairList = this.otherIncomeDual.pairList
+  private readonly pairList = inject(OtherIncomeSupplierPairService).supplierPairList
   private readonly schema = computed(() => {
     const pair = this.pairList()
       .map(({ displayName }: { displayName: string }) => displayName.toLocaleLowerCase().trim())
