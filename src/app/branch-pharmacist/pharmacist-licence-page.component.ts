@@ -5,8 +5,10 @@ import { finalize } from 'rxjs';
 import { OtherIncomeEmplAuthService } from '../other-income/shared/services/other-income-empl-auth.service';
 import { ToastService } from '../service/toast/toast.service';
 import { BranchPharmacistService } from './branch-pharmacist.service';
-import { LICENCE_NO_MAX_LENGTH, PHARMACIST_GROUP_LABEL, TPharmacistCandidate, TPharmacistFilter } from './branch-pharmacist.types';
-import { apiErrorMessage, filterPharmacists, pageOf, summarizePharmacists } from './branch-pharmacist.util';
+import { PHARMACIST_GROUP_LABEL, PHARMACIST_LICENCE_NO_LENGTH, TPharmacistCandidate, TPharmacistFilter } from './branch-pharmacist.types';
+import {
+  apiErrorMessage, filterPharmacists, isPharmacistLicenceNo, pageOf, pharmacistLicenceDigits, summarizePharmacists,
+} from './branch-pharmacist.util';
 
 type TBusy = 'save' | 'clear' | null
 
@@ -25,7 +27,7 @@ export class PharmacistLicencePageComponent {
   private readonly auth = inject(OtherIncomeEmplAuthService)
   private readonly toast = inject(ToastService)
 
-  readonly licenceMaxLength = LICENCE_NO_MAX_LENGTH
+  readonly licenceLength = PHARMACIST_LICENCE_NO_LENGTH
   readonly groupLabel = PHARMACIST_GROUP_LABEL
   readonly employee = this.auth.employee
 
@@ -48,11 +50,14 @@ export class PharmacistLicencePageComponent {
   /** Clear is two clicks: the first arms it for this pharmacist, the second sends it. */
   readonly clearArmedCode = signal<string | null>(null)
 
+  /** Five digits typed so far, and different from what is saved: the only state บันทึก accepts. */
   readonly changed = computed(() => {
-    const draft = this.draft().trim()
+    const draft = this.draft()
     const row = this.rows().find(r => r.emplCode === this.editingCode())
-    return draft.length > 0 && draft !== (row?.licenceNo ?? '')
+    return isPharmacistLicenceNo(draft) && draft !== (row?.licenceNo ?? '')
   })
+  /** Started but not five digits yet: the hint under the box turns red. */
+  readonly draftIncomplete = computed(() => this.draft().length > 0 && !isPharmacistLicenceNo(this.draft()))
 
   /** Only one row is in edit mode, so at most one input exists. */
   private readonly licenceInput = viewChild<ElementRef<HTMLInputElement>>('licenceInput')
@@ -100,6 +105,13 @@ export class PharmacistLicencePageComponent {
     this.clearArmedCode.set(null)
   }
 
+  /** Keeps ASCII digits only, at most five, and writes the cleaned text back so the box shows it. */
+  typeDraft(input: HTMLInputElement) {
+    const digits = pharmacistLicenceDigits(input.value)
+    if (input.value !== digits) input.value = digits
+    this.draft.set(digits)
+  }
+
   cancel() {
     if (this.busy()) return
     this.editingCode.set(null)
@@ -110,7 +122,7 @@ export class PharmacistLicencePageComponent {
     const code = this.editingCode()
     const emplCode = this.employee()?.emplCode
     if (!code || !emplCode || !this.changed() || this.busy()) return
-    this.run('save', code, this.service.setPharmacistLicence(code, this.draft().trim(), emplCode),
+    this.run('save', code, this.service.setPharmacistLicence(code, this.draft(), emplCode),
       'บันทึกเลขที่ใบอนุญาตแล้ว', 'บันทึกเลขที่ใบอนุญาตไม่สำเร็จ')
   }
 

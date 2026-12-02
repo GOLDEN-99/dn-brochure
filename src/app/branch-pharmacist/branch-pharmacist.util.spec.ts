@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TBranchFilter, TBranchPharmacist, TPharmacistCandidate, TPharmacistFilter } from './branch-pharmacist.types';
-import { apiErrorMessage, CANDIDATE_PAGE_SIZE, filterBranches, filterPharmacists, isReady, pageOf, PHARMACIST_PAGE_SIZE, searchCandidates, summarize, summarizePharmacists } from './branch-pharmacist.util';
+import { apiErrorMessage, CANDIDATE_PAGE_SIZE, filterBranches, filterPharmacists, isPharmacistLicenceNo, isReady, pageOf, pharmacistLicenceDigits, PHARMACIST_PAGE_SIZE, searchCandidates, summarize, summarizePharmacists } from './branch-pharmacist.util';
 
 const branch = (code: string, over: Partial<TBranchPharmacist> = {}): TBranchPharmacist => ({
   branchCode: code, branchName: 'สาขา ' + code, isGpp: false,
@@ -70,8 +70,8 @@ const pharmacist = (code: string, over: Partial<TPharmacistCandidate> = {}): TPh
 })
 
 const PHARMACISTS = [
-  pharmacist('3001', { licenceNo: 'ภ.12345', activeBranchCount: 1 }),
-  pharmacist('3002', { licenceNo: 'ภ.67890' }),
+  pharmacist('3001', { licenceNo: '12345', activeBranchCount: 1 }),
+  pharmacist('3002', { licenceNo: '67890' }),
   pharmacist('3003', { activeBranchCount: 2 }),
   pharmacist('3004'),
 ]
@@ -103,5 +103,19 @@ describe('pharmacist licence util', () => {
     expect(pageOf(rows, 99)).toEqual(jasmine.objectContaining({ page: 2, from: 101, to: 120 }))
     expect(pageOf(rows, -3).from).toBe(1)
     expect(pageOf([], 0)).toEqual(jasmine.objectContaining({ page: 0, pageCount: 1, from: 0, to: 0 }))
+  })
+
+  it('accepts a pharmacist licence of exactly five ASCII digits, leading zeros kept', () => {
+    expect(isPharmacistLicenceNo('12345')).toBeTrue()
+    expect(isPharmacistLicenceNo('00123')).toBeTrue()
+    for (const bad of ['', '1234', '123456', 'ภ.12345', '12 34', '1234a', '๑๒๓๔๕']) {
+      expect(isPharmacistLicenceNo(bad)).withContext(bad).toBeFalse()
+    }
+  })
+
+  it('keeps only the first five ASCII digits of what was typed or pasted', () => {
+    expect(pharmacistLicenceDigits('ภ.12345')).toBe('12345')
+    expect(pharmacistLicenceDigits('12 3a4-56789')).toBe('12345')
+    expect(pharmacistLicenceDigits('๑๒๓')).toBe('')
   })
 })

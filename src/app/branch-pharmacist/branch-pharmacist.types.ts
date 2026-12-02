@@ -75,3 +75,6 @@ export const PHARMACIST_GROUP_LABEL: Record<number, string> = {
 }
 
 export const LICENCE_NO_MAX_LENGTH = 30
+
+/** A pharmacist's own licence is stored as exactly this many digits, without "ภ." (every renderer adds it). */
+export const PHARMACIST_LICENCE_NO_LENGTH = 5
