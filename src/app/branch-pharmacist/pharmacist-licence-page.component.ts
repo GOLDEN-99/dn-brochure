@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
@@ -54,8 +54,17 @@ export class PharmacistLicencePageComponent {
     return draft.length > 0 && draft !== (row?.licenceNo ?? '')
   })
 
+  /** Only one row is in edit mode, so at most one input exists. */
+  private readonly licenceInput = viewChild<ElementRef<HTMLInputElement>>('licenceInput')
+
   constructor() {
     this.load()
+    // แก้ไข puts the caret in the box, so typing and Enter work without a second click.
+    effect(() => {
+      const input = this.licenceInput()?.nativeElement
+      input?.focus()
+      input?.select()
+    })
   }
 
   /** Always bypasses the service cache: the button is the way to see other people's edits. */
