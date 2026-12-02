@@ -53,6 +53,19 @@ describe('PharmacistLicencePageComponent', () => {
     expect(text()).toContain('ยังไม่ระบุ')
   })
 
+  it('puts the caret in the licence box when a row is opened, so typing goes straight in', async () => {
+    await create([pharmacist('3001', { licenceNo: 'ภ.12345' })])
+    const buttons = Array.from(fixture.nativeElement.querySelectorAll('tbody button')) as HTMLButtonElement[]
+    buttons.find(b => b.textContent?.trim() === 'แก้ไข')!.click()
+    fixture.detectChanges()
+    await fixture.whenStable()
+
+    const input = fixture.nativeElement.querySelector('input[aria-label="เลขที่ใบอนุญาตเภสัชกร"]') as HTMLInputElement
+    expect(document.activeElement).toBe(input)
+    expect(input.selectionStart).toBe(0)
+    expect(input.selectionEnd).toBe('ภ.12345'.length)
+  })
+
   it('filters by the summary buttons and by search', async () => {
     await create([pharmacist('3001', { licenceNo: 'ภ.12345' }), pharmacist('3002')])
 
