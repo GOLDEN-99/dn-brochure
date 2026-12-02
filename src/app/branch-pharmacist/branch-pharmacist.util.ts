@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { TBranchFilter, TBranchPharmacist, TBranchSummary, TPharmacistCandidate } from './branch-pharmacist.types';
+import { TBranchFilter, TBranchPharmacist, TBranchSummary, TPharmacistCandidate, TPharmacistFilter, TPharmacistSummary } from './branch-pharmacist.types';
 
 /** A branch can print the ข.ย. registers only with a pharmacist; the licence also feeds the drug label. */
 export const isReady = (b: TBranchPharmacist) =>
@@ -59,4 +59,41 @@ export function apiErrorMessage(err: unknown): string | null {
   const first = Object.values(body.errors ?? {}).find(messages => messages?.length)
   if (first) return first[0]
   return body.message && body.message !== 'Validation failed' ? body.message : null
+}
+
+export function summarizePharmacists(rows: readonly TPharmacistCandidate[]): TPharmacistSummary {
+  const hasLicence = rows.filter(r => !!r.licenceNo).length
+  return {
+    total: rows.length,
+    noLicence: rows.length - hasLicence,
+    hasLicence,
+    assigned: rows.filter(r => r.activeBranchCount > 0).length,
+  }
+}
+
+const matchesPharmacistFilter = (r: TPharmacistCandidate, filter: TPharmacistFilter) => {
+  switch (filter) {
+    case 'noLicence': return !r.licenceNo
+    case 'hasLicence': return !!r.licenceNo
+    case 'assigned': return r.activeBranchCount > 0
+    default: return true
+  }
+}
+
+/** Free-text match over employee code, name and licence number, within the active filter. */
+export function filterPharmacists(rows: readonly TPharmacistCandidate[], keyword: string, filter: TPharmacistFilter): TPharmacistCandidate[] {
+  const q = keyword.trim().toLowerCase()
+  return rows.filter(r => matchesPharmacistFilter(r, filter)
+    && (!q || [r.emplCode, r.emplName, r.licenceNo].some(v => (v ?? '').toLowerCase().includes(q))))
+}
+
+export const PHARMACIST_PAGE_SIZE = 50
+
+/** Clamps `page` (0-based) into range; `from`/`to` are 1-based display bounds (0 when empty). */
+export function pageOf<T>(rows: readonly T[], page: number, size = PHARMACIST_PAGE_SIZE) {
+  const pageCount = Math.max(1, Math.ceil(rows.length / size))
+  const current = Math.min(Math.max(0, page), pageCount - 1)
+  const start = current * size
+  const slice = rows.slice(start, start + size)
+  return { rows: slice, page: current, pageCount, total: rows.length, from: slice.length ? start + 1 : 0, to: start + slice.length }
 }
