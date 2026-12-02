@@ -1,0 +1,145 @@
+<section class="m-3 pharmacist-licence">
+  <div class="d-flex align-items-start justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+      <h1 class="m-0">เลขที่ใบอนุญาตเภสัชกร</h1>
+      <p class="text-muted mb-0 small">
+        พิมพ์บนฉลากยาที่ POS เป็นเลขที่ใบอนุญาตประกอบวิชาชีพเภสัชกรรม (ภ.) ของเภสัชกร
+        — เป็นของตัวบุคคล ไม่ใช่ของสาขา
+      </p>
+      <a routerLink="/branch-pharmacist" class="small">← ใบอนุญาตและเภสัชกรประจำสาขา</a>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      @if (employee(); as me) {
+        <span class="small text-muted">ผู้ทำรายการ: {{ me.emplCode }} {{ me.emplName }}</span>
+      }
+      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="load()" [disabled]="loading()">
+        <i class="bi bi-arrow-repeat me-1"></i> รีเฟรช
+      </button>
+    </div>
+  </div>
+
+  @if (error()) {
+    <div class="alert alert-danger">{{ error() }}</div>
+  }
+
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <button type="button" class="btn btn-sm" [class]="filter() === 'all' ? 'btn-primary' : 'btn-outline-primary'" (click)="setFilter('all')">
+      ทั้งหมด <span class="badge text-bg-light ms-1">{{ summary().total }}</span>
+    </button>
+    <button type="button" class="btn btn-sm" [class]="filter() === 'noLicence' ? 'btn-danger' : 'btn-outline-danger'" (click)="setFilter('noLicence')">
+      ยังไม่มีเลขที่ใบอนุญาต <span class="badge text-bg-light ms-1">{{ summary().noLicence }}</span>
+    </button>
+    <button type="button" class="btn btn-sm" [class]="filter() === 'hasLicence' ? 'btn-success' : 'btn-outline-success'" (click)="setFilter('hasLicence')">
+      มีแล้ว <span class="badge text-bg-light ms-1">{{ summary().hasLicence }}</span>
+    </button>
+    <button type="button" class="btn btn-sm" [class]="filter() === 'assigned' ? 'btn-secondary' : 'btn-outline-secondary'" (click)="setFilter('assigned')">
+      ประจำสาขาอยู่ <span class="badge text-bg-light ms-1">{{ summary().assigned }}</span>
+    </button>
+    <input
+      type="search"
+      class="form-control form-control-sm ms-auto"
+      style="max-width: 320px"
+      placeholder="ค้นหา รหัส / ชื่อ / เลขที่ใบอนุญาต"
+      aria-label="ค้นหาเภสัชกร"
+      [value]="keyword()"
+      (input)="setKeyword($any($event.target).value)"
+    />
+  </div>
+
+  <div class="card">
+    <div class="card-body p-0 table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>รหัส</th>
+            <th>ชื่อ</th>
+            <th>กลุ่ม</th>
+            <th>สาขาต้นสังกัด</th>
+            <th>ประจำสาขา</th>
+            <th>เลขที่ใบอนุญาต (ภ.)</th>
+            <th>แก้ไขล่าสุด</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of paged().rows; track r.emplCode) {
+            <tr>
+              <td class="fw-semibold">{{ r.emplCode }}</td>
+              <td>{{ r.emplName }}</td>
+              <td>{{ groupLabel[r.emplGroupCode] }}</td>
+              <td>{{ r.homeBranchCode }}</td>
+              <td>{{ r.activeBranchCount > 0 ? r.activeBranchCount : "" }}</td>
+              <td>
+                @if (editingCode() === r.emplCode) {
+                  <input
+                    type="text"
+                    class="form-control form-control-sm"
+                    aria-label="เลขที่ใบอนุญาตเภสัชกร"
+                    [attr.maxlength]="licenceMaxLength"
+                    [value]="draft()"
+                    (input)="draft.set($any($event.target).value)"
+                    (keydown.enter)="save()"
+                    (keydown.escape)="cancel()"
+                  />
+                } @else if (r.licenceNo) {
+                  {{ r.licenceNo }}
+                } @else {
+                  <span class="text-danger">ยังไม่ระบุ</span>
+                }
+                @if (rowError() && (editingCode() === r.emplCode || clearArmedCode() === r.emplCode)) {
+                  <div class="text-danger small mt-1" role="alert">{{ rowError() }}</div>
+                }
+              </td>
+              <td class="small text-muted">
+                @if (r.licenceUpdatedAt) {
+                  {{ r.licenceUpdatedAt | date: "dd/MM/yyyy HH:mm" }} โดย {{ r.licenceUpdatedBy }}
+                }
+              </td>
+              <td class="text-end text-nowrap">
+                @if (editingCode() === r.emplCode) {
+                  <button type="button" class="btn btn-sm btn-primary me-1" (click)="save()" [disabled]="!changed() || busy() !== null">
+                    @if (busy() === 'save') {
+                      <span class="spinner-border spinner-border-sm me-1"></span>
+                    }
+                    บันทึก
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancel()" [disabled]="busy() !== null">ยกเลิก</button>
+                } @else {
+                  <button type="button" class="btn btn-sm btn-outline-primary" (click)="edit(r)" [disabled]="busy() !== null">แก้ไข</button>
+                  @if (r.licenceNo) {
+                    <button type="button" class="btn btn-sm ms-1" [class]="clearArmedCode() === r.emplCode ? 'btn-danger' : 'btn-outline-danger'" (click)="clear(r)" [disabled]="busy() !== null">
+                      @if (busy() === 'clear' && clearArmedCode() === r.emplCode) {
+                        <span class="spinner-border spinner-border-sm me-1"></span>
+                      }
+                      {{ clearArmedCode() === r.emplCode ? "ยืนยันล้าง" : "ล้าง" }}
+                    </button>
+                  }
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="8" class="text-center text-muted py-4">
+                @if (loading()) {
+                  <span class="spinner-border spinner-border-sm me-2"></span> กำลังโหลด...
+                } @else {
+                  ไม่พบเภสัชกร
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (paged().total > 0) {
+      <div class="card-footer d-flex align-items-center justify-content-between small">
+        <span class="text-muted">แสดง {{ paged().from }}–{{ paged().to }} จาก {{ paged().total }} คน</span>
+        <span class="btn-group btn-group-sm">
+          <button type="button" class="btn btn-outline-secondary" (click)="goTo(paged().page - 1)" [disabled]="paged().page === 0">ก่อนหน้า</button>
+          <button type="button" class="btn btn-outline-secondary" disabled>{{ paged().page + 1 }} / {{ paged().pageCount }}</button>
+          <button type="button" class="btn btn-outline-secondary" (click)="goTo(paged().page + 1)" [disabled]="paged().page >= paged().pageCount - 1">ถัดไป</button>
+        </span>
+      </div>
+    }
+  </div>
+</section>
