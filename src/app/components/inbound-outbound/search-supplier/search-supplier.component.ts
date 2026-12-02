@@ -2,7 +2,7 @@ import { Component, inject, model, output, signal, ChangeDetectionStrategy } fro
 import { SupllierSelectComponent } from "../supllier-select/supllier-select.component";
 import { FormsModule } from '@angular/forms';
 import { IbobCompService } from '../../../service/supplier/ibob-comp.service';
-import { TOIComp } from '../../../service/other-income/company.service';
+import { TSupplierComp } from '../../../types/ibob-supplier.type';
 
 @Component({
   selector: 'app-search-supplier',
@@ -12,7 +12,7 @@ import { TOIComp } from '../../../service/other-income/company.service';
   styles: ''
 })
 export class SearchSupplierComponent {
-  selectedSuplier = output<TOIComp>()
+  selectedSuplier = output<TSupplierComp>()
   private compService = inject(IbobCompService)
   items = this.compService.compList
   groupCode = this.compService.groupCode

@@ -1,7 +1,7 @@
 import { InjectionToken, Signal, WritableSignal } from "@angular/core"
 import { TSupplierItem } from "../../types"
 import { ICompBase } from "../../types/ibob-supplier.type"
-import { TOIComp } from "../other-income/company.service"
+import { TSupplierComp } from "../../types/ibob-supplier.type"
 import { IComp } from "./shared.type"
 
 export interface ISupplierList {
@@ -22,7 +22,7 @@ export type TExtendedComp = {
     compEmail: string
     username: string
     userpass: string
-} & TOIComp
+} & TSupplierComp
 
 
 export const IBOB_COMP_TYPE_TOKEN = new InjectionToken<IComp>('ibob_comp_type_token')

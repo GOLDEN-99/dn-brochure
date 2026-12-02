@@ -352,3 +352,6 @@ export type TCompDetailRes = {
 export type THUCompRes = Pick<TCompDetailRes, 'hu' | 'item'>
 
 export type TDNCompRes = Pick<TCompDetailRes, 'dn' | 'item'>
+
+// Supplier row from the API's comp lookups (`comp/{compType}`, `comp/{compType}/group`).
+export type TSupplierComp = { compCode: string, compName: string, compType: string, compName2: string, compGroupCode: string }

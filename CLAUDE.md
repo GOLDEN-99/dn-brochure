@@ -43,9 +43,9 @@ not live yet — the infra prerequisites are listed in the `Jenkinsfile` header.
 
 ### Multi-domain monolith, feature-folder structure
 
-`src/app/` hosts several largely-independent feature domains side by side, each with its own routes file mounted into `src/app/app.routes.ts`: `brochure`, `cn`, `routes/supplier.route.ts`, `routes/inbound.route.ts`, `routes/other-income.route.ts` (legacy v1), `other-income/routes/other-income.route.ts` (v2 rewrite), `routes/stock-item.route.ts`, `routes/quota-item.route.ts`, `routes/crm-promotion.route.ts`. Legacy pages live under `src/app/pages/<domain>/`; newer modules (`cn`, `other-income`) are self-contained top-level folders with their own `routes/`, `shared/`, `features/` or `purchase`/`account` subtrees.
+`src/app/` hosts several largely-independent feature domains side by side, each with its own routes file mounted into `src/app/app.routes.ts`: `brochure`, `cn`, `routes/supplier.route.ts`, `routes/inbound.route.ts`, `other-income/routes/other-income.route.ts`, `routes/stock-item.route.ts`, `routes/quota-item.route.ts`, `routes/crm-promotion.route.ts`. Legacy pages live under `src/app/pages/<domain>/`; newer modules (`cn`, `other-income`) are self-contained top-level folders with their own `routes/`, `shared/`, `features/` or `purchase`/`account` subtrees.
 
-**Other Income has two live versions mounted in parallel**: `src/app/routes/other-income.route.ts` (v1, legacy, mounted at `other-income`) and `src/app/other-income/routes/other-income.route.ts` (v2 rewrite, mounted at `v2/other-income`). They are intentionally decoupled — do not assume shared state or components between them. See `src/app/other-income/CLAUDE.md` for the v2 architecture, business context docs (`src/app/other-income/docs/context/*.md`, start with `settlement-reference.md` for anything settlement-related), and known gaps.
+**Other Income is v2 only**, mounted at `v2/other-income` from `src/app/other-income/routes/other-income.route.ts`. The legacy v1 module (`routes/other-income.route.ts`, `pages|components|service|resolvers/other-income/`, mounted at `other-income`) was removed on 2026-12-02 together with the v1 API routes. See `src/app/other-income/CLAUDE.md` for the v2 architecture, business context docs (`src/app/other-income/docs/context/*.md`, start with `settlement-reference.md` for anything settlement-related), and known gaps.
 
 **Shared UI components can be silently shared across unrelated domains.** `src/app/components/crm-promotion/` (e.g. `SignalMonthPickerComponent`, `FormAlertTextComponent`) and `src/app/components/date-input/` are used both by legacy `src/app/pages/crm-promotion/` and by `other-income` v2 forms. Changing these in place for one module's needs can silently break the other — this has happened before. Prefer adding new module-scoped components under that module's own `shared/components/` instead of editing shared `components/*` files in place.
 
@@ -92,7 +92,7 @@ The two hosts are **not always in sync** — dev gets new fields first. Anything
 built against a field only dev returns has to degrade on prod rather than
 break; `cn/docs/remark-category-filter.md` is a worked example (`remarkGroup`).
 
-Other Income v2 API reference docs live at repo root `docs/API_REFERENCE.md`, `docs/EXAMPLES.md`, `docs/CHANGELOG.md` (marked stale relative to `src/app/other-income/docs/` — prefer the in-module docs for anything settlement-related).
+Other Income API reference docs live in the module at `src/app/other-income/docs/api/*.md`.
 
 ### Testing conventions
 

@@ -1,5 +1,5 @@
 import { Route } from '@angular/router';
-import { PurchaseLayoutComponent, STOCK_ITEM_TOKEN, TAB_TOKEN } from '../layout/other-income/purchase-layout/purchase-layout.component';
+import { PurchaseLayoutComponent, STOCK_ITEM_TOKEN, TAB_TOKEN } from '../layout/purchase-layout/purchase-layout.component';
 import { stockSetupResolver } from '../resolvers/stock-item/stock-setup.resolver';
 import { StockItemReportComponent } from '../pages/stock-item/stock-item-report/stock-item-report.component';
 import { handleLazyLoadError, lazyLoadWithRetry } from '../utils/lazy-load-error-handler';
