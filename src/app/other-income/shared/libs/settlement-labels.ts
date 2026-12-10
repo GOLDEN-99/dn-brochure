@@ -1,3 +1,5 @@
+import { TOrderStraddleStatus } from '../types/other-income.type';
+
 export const INCOME_TYPE_LABEL: Record<'Bill' | 'FreeItem' | 'Invoice' | 'CreditNote', string> = {
   Invoice: 'ใบแจ้งหนี้',
   CreditNote: 'CN',
@@ -43,4 +45,10 @@ export const REVIEW_STATE_LABEL: Record<'UNREVIEWED' | 'REVIEWED', string> = {
 export const COMP_TYPE_LABEL: Record<'DN' | 'HU', string> = {
   DN: 'DN',
   HU: 'HU',
+}
+
+export const ORDER_STRADDLE_STATUS_LABEL: Record<TOrderStraddleStatus, string> = {
+  CrossesSettlement: 'รับหลังปิดงวด',
+  CrossesContractEnd: 'รับหลังสัญญาสิ้นสุด',
+  OpenPeriod: 'งวดยังไม่ปิด',
 }

@@ -53,3 +53,88 @@ Per-(contract, month) accrual summary from `vw_other_income_accrual_state`. Sums
 | ------ | ------------------------------------------ |
 | `400`  | `contractType` is missing                  |
 | `400`  | `monthFrom` or `monthTo` is not `yyyy-MM`   |
+
+## GET /v2/report/order-straddle
+
+Read-only report of goods receipts under ORDER (DC/Rebate) contracts that the supplier billed in an earlier calendar month than we received them ("straddle"), and whether each one sits outside a posted settlement. One entry per contract, with the receipts that straddle.
+
+A receipt qualifies for a contract when the receipt's supplier is the contract's `compCode`, the line's good is one of the contract's products, `billDate` falls inside the contract's `[startDate, endDate]` and the requested range, `receDate` is in a later calendar month than `billDate`, and the line subtotal is non-zero. Contracts without a spec are skipped. Paired contracts are not linked; each contract is reported alone.
+
+### Query parameters
+
+| Parameter      | Type   | Required | Description                                                             |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------- |
+| `billDateFrom` | date   | **Yes**  | Inclusive lower bound on the supplier bill date (ISO `yyyy-MM-dd`)       |
+| `billDateTo`   | date   | **Yes**  | Inclusive upper bound; must be on or after `billDateFrom`               |
+| `compType`     | string | No       | `DN` or `HU` — only that side's receipts are read                       |
+| `compCode`     | string | No       | Restrict to one supplier                                                |
+
+### Response `200 OK`
+
+```json
+[
+  {
+    "contractId": 4,
+    "compCode": "1234",
+    "compName": "Some Supplier",
+    "compType": "HU",
+    "contractLabelId": 3,
+    "contractLabelName": "DC",
+    "settlementPeriod": 3,
+    "startDate": "2026-01-01",
+    "endDate": "2026-12-31",
+    "totalAmount": 450000.0,
+    "crossesSettlementAmount": 300000.0,
+    "crossesContractEndAmount": 0.0,
+    "openPeriodAmount": 150000.0,
+    "crossedSettlements": [
+      {
+        "settlementId": 12,
+        "periodName": "Q1-2026",
+        "endDate": "2026-03-31",
+        "straddleAmount": 300000.0,
+        "manualCorrectionOrderAmount": 0.0,
+        "lagCorrectionOrderAmount": 0.0
+      }
+    ],
+    "receipts": [
+      {
+        "receNumb": "R2600123",
+        "orderNumb": "PO2600045",
+        "billNumb": "INV-889",
+        "billDate": "2026-03-30",
+        "receDate": "2026-04-02",
+        "amount": 300000.0,
+        "status": "CrossesSettlement",
+        "settlementId": 12
+      }
+    ]
+  }
+]
+```
+
+### Status
+
+First match wins, comparing dates only (time of day ignored):
+
+| `status`             | Meaning                                                                                                        |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `CrossesSettlement`  | A posted settlement of the contract has `billDate <= settlement.endDate < receDate`; the earliest one is `settlementId`. The receipt was billed inside that settlement but received after it closed. |
+| `CrossesContractEnd` | No settlement crossed, but `receDate > contract.endDate`                                                         |
+| `OpenPeriod`         | Otherwise: the straddle falls within a settlement that is not yet posted                                         |
+
+`crossedSettlements` lists only settlements at least one receipt crosses. `straddleAmount` is the sum of those receipts; `manualCorrectionOrderAmount` and `lagCorrectionOrderAmount` are the settlement's picked `MANUAL_CORRECTION` / `LAG_CORRECTION` entry order amounts (`0` when none), passed through so purchasing can see what the settlement already corrected.
+
+### Notes
+
+- `amount` uses the contract's net base: line subtotal scaled by `(totalCost - excluded discounts) / totalCost` per the spec's `exclude_dc/rebate/ince/comp`, then adjusted for VAT per `exclude_vat` — the same expression as the monthly order amount.
+- `billDate` is taken as the supplier's cut-off: a receipt billed in one month and received in a later one is what the supplier counts in the earlier month.
+- Results are ordered by `compCode`, `compType`, `contractId`; receipts by `billDate`, `receNumb`.
+
+### Response `400 Bad Request`
+
+```json
+{ "error": "billDateFrom and billDateTo are required" }
+```
+
+Also returned for `billDateTo < billDateFrom` or `compType` not in `DN`/`HU`.
