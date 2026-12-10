@@ -53,6 +53,8 @@ import {
   TPostPairedSettlementRes,
   TOrderConfirmationReport,
   TGetOrderConfirmationReportParams,
+  TOrderStraddleContract,
+  TOrderStraddleParams,
 } from '../../shared/types/other-income.type';
 
 /**
@@ -320,6 +322,10 @@ export class OtherIncomePurchaseApiService {
 
   getOrderConfirmationReport(contractId: number, params?: TGetOrderConfirmationReportParams): Observable<TOrderConfirmationReport> {
     return this.api.get(`${this.url}/v2/report/order-confirmation/${contractId}`, { params: compact(params ?? {}) })
+  }
+
+  getOrderStraddleReport(params: TOrderStraddleParams): Observable<TOrderStraddleContract[]> {
+    return this.api.get(`${this.url}/v2/report/order-straddle`, { params: compact(params) })
   }
 
   searchBillDiscounts({ orderDateRange, order, ...params }: TBillDiscountSearchParams): Observable<TBillDiscountOrderLine[]> {
