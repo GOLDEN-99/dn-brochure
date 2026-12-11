@@ -1,5 +1,6 @@
 import { Route } from '@angular/router';
 import { WAREHOUSE_ROUTES } from '../warehouse/warehouse.routes';
+import { PURCHASING_ROUTES } from '../purchasing/purchasing.routes';
 import { SUPPLIER_ROUTES } from '../supplier/supplier.routes';
 import { OtherIncomeEmplGateComponent } from '../../other-income/shared/components/other-income-empl-gate/other-income-empl-gate.component';
 import { otherIncomeEmplAuthGuard } from '../../other-income/shared/guards/other-income-empl-auth.guard';
@@ -11,8 +12,8 @@ import { otherIncomeEmplAuthGuard } from '../../other-income/shared/guards/other
  *
  * The supplier pages (`/inbound-outbound/supplier`) are public: suppliers have no employee code, a
  * signed link or the PO number + total is their only credential. They are a separate route listed
- * BEFORE the gated one, so the gate never wraps them. Purchasing (arrival memo) mounts beside
- * WAREHOUSE_ROUTES later.
+ * BEFORE the gated one, so the gate never wraps them. Purchasing (`purchasing/po-emails`, the list of
+ * POs to e-mail) sits beside WAREHOUSE_ROUTES behind the same gate.
  */
 export const INBOUND_OUTBOUND_ROUTES: Route[] = [
   {
@@ -26,6 +27,7 @@ export const INBOUND_OUTBOUND_ROUTES: Route[] = [
     canActivate: [otherIncomeEmplAuthGuard],
     children: [
       WAREHOUSE_ROUTES,
+      PURCHASING_ROUTES,
     ],
   },
 ];
