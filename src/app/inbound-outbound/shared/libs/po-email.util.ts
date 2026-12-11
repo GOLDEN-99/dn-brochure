@@ -7,7 +7,7 @@ import {
   TPoOrderStat,
 } from '../types/po-email.type';
 
-/** The API refuses a wider range than this (400). Used for the default only; the API has the last word. */
+/** Days in the default window. The API caps a range at 180 days and answers 400 above that. */
 export const PO_EMAIL_DEFAULT_DAYS = 30
 
 export const PO_APPROVAL_LABEL: Record<TPoApproval, string> = {
