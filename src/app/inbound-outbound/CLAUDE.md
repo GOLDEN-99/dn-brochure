@@ -10,7 +10,7 @@ The rule, the survey numbers behind it and what is still undecided live with the
 
 ## What exists
 
-Two roles: **warehouse** `/inbound-outbound/warehouse/board` (employee gate) and **supplier**
+Three roles: **purchasing** `/inbound-outbound/purchasing/po-emails` (employee gate), **warehouse** `/inbound-outbound/warehouse/board` (employee gate) and **supplier**
 `/inbound-outbound/supplier` + `/inbound-outbound/supplier/booking?t=<token>` (public, no gate).
 
 ```
@@ -22,6 +22,10 @@ src/app/inbound-outbound/
 │   │   ├── forms/walk-in-check-in-form/   Truck without a booking
 │   │   └── pages/receiving-board-page/    Check-in, queue, gates — the gate-house screen
 │   └── services/receiving-api.service.ts
+├── purchasing/                          Employee gate: list of open POs to e-mail to suppliers (read-only)
+│   ├── purchasing.routes.ts             PURCHASING_ROUTES: `purchasing/po-emails`
+│   ├── components/pages/po-email-list-page/   Filters in the URL query, one view-state union, table
+│   └── services/po-email-api.service.ts   GET /inbound-outbound/po-emails
 ├── supplier/                            Public: no employee, no internal links
 │   ├── supplier.routes.ts
 │   ├── components/pages/
@@ -31,10 +35,11 @@ src/app/inbound-outbound/
 └── shared/
     ├── libs/receiving.util.ts           Labels, size preview, gate split, error text (pure, tested)
     ├── libs/supplier-booking.util.ts    Page-state mapping, baht parsing, extra-PO cleaning (pure, tested)
-    └── types/receiving.type.ts, supplier.type.ts
+    ├── libs/po-email.util.ts            PO e-mail filter <-> URL query <-> API params, Thai labels (pure, tested)
+    └── types/receiving.type.ts, supplier.type.ts, po-email.type.ts
 ```
 
-Purchasing (arrival memo per PO) is the next subtree; it mounts beside `WAREHOUSE_ROUTES`.
+Purchasing mounts beside `WAREHOUSE_ROUTES` inside the gated route (arrival memo per PO is still to come).
 `INBOUND_OUTBOUND_ROUTES` lists the public supplier route BEFORE the gated one (same path prefix; the
 router backtracks into the gated route for `warehouse/...`).
 
@@ -76,6 +81,21 @@ router backtracks into the gated route for `warehouse/...`).
 - Cancel is two clicks (arm, confirm), shown only while status is BOOKED. Changing a booking is
   cancel + book again.
 - No employee header, no links into the internal app.
+
+## Rules for the purchasing pages
+
+Contract: `SUPPLIER-PO-EMAIL-PLAN.md` (workspace root), "Step 1 — the list"; `shared/types/po-email.type.ts` mirrors it.
+
+- **Read-only until the e-mail format is decided.** No selection, no send button. Step 3 (send + log) adds them.
+- **Filters live in the URL query**, next to `emplCode`. The page reads them with `filterFromQuery` (a missing or
+  invalid value falls back to the default: both companies, 30 days ending today, `unsent`) and writes them with
+  `filterToQuery` using `queryParamsHandling: 'merge'`, so `emplCode` survives and an empty value removes its key.
+- **One state signal.** `TPoEmailView` (loading | error | loaded); do not add booleans beside it. A 400 shows the
+  API's `{ error }` text (bad range, over 180 days); any other failure shows one generic text.
+- **The API decides what is listed and in what order** (open POs only, `orderDate` desc). Do not filter or sort here.
+- **Every recipient is shown, and a bad token is flagged** (`badRecipients`). A PO whose approval is not `ready` is
+  marked, never hidden.
+- **DN has no sent flag** (`emailSent` null, label "ไม่ได้บันทึก (DN)"): `state=sent` returns no DN rows by design.
 
 ## Not to be confused with
 
