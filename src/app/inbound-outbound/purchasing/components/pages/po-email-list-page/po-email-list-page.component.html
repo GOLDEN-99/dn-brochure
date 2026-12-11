@@ -1,0 +1,92 @@
+<section class="m-3 po-emails">
+  <h1 class="m-0">ส่งอีเมลใบสั่งซื้อ</h1>
+  <p class="text-muted small mb-3">
+    ใบสั่งซื้อ HU และ DN ที่ยังรอรับสินค้า — รายการสำหรับส่งอีเมลหาซัพพลายเออร์ (หน้านี้ดูอย่างเดียว ยังไม่มีปุ่มส่ง)
+  </p>
+
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    <select class="form-select" style="max-width: 120px" name="compType" aria-label="บริษัท"
+      [ngModel]="filter().compType" (ngModelChange)="setCompType($event)">
+      <option value="">HU + DN</option>
+      <option value="HU">HU</option>
+      <option value="DN">DN</option>
+    </select>
+    <app-date-picker style="max-width: 160px" [value]="fromDate()" (valueChange)="setFrom($event)" />
+    <app-date-picker style="max-width: 160px" [value]="toDate()" (valueChange)="setTo($event)" />
+    <input class="form-control" style="max-width: 140px" name="compCode" placeholder="รหัสซัพ"
+      aria-label="รหัสซัพพลายเออร์" [ngModel]="filter().compCode"
+      (change)="setCompCode($any($event.target).value)" />
+    <select class="form-select" style="max-width: 140px" name="state" aria-label="สถานะการส่ง"
+      [ngModel]="filter().state" (ngModelChange)="setState($event)">
+      @for (s of stateOptions; track s) {
+        <option [value]="s">{{ stateLabel[s] }}</option>
+      }
+    </select>
+  </div>
+
+  @let v = view();
+  @if (v.kind === 'loading') {
+    <div class="text-center py-4" data-test="loading">
+      <div class="spinner-border spinner-border-sm text-secondary" role="status"></div>
+      <span class="ms-2 text-muted">กำลังโหลด...</span>
+    </div>
+  } @else if (v.kind === 'error') {
+    <div class="alert alert-danger" data-test="error">{{ v.message }}</div>
+  } @else {
+    <table class="table table-bordered table-sm po-emails__table">
+      <thead>
+        <tr>
+          <th>บริษัท</th>
+          <th>เลขที่ PO</th>
+          <th>วันที่ PO</th>
+          <th>ซัพพลายเออร์</th>
+          <th>อีเมลผู้รับ</th>
+          <th class="text-end">ยอดรวม</th>
+          <th>สถานะรับ</th>
+          <th>อนุมัติ</th>
+          <th>ส่งอีเมล</th>
+          <th>จองคิวรับ</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of v.rows; track row.compType + row.orderNumb) {
+          <tr data-row="po" [class.po-emails__wait]="isWaitingApproval(row)">
+            <td><span class="badge text-bg-light border">{{ row.compType }}</span></td>
+            <td>{{ row.orderNumb }}</td>
+            <td>{{ row.orderDate | date: 'dd/MM/yyyy' }}</td>
+            <td>{{ row.compCode }} {{ row.compName }}</td>
+            <td data-cell="recipients">
+              @for (r of row.recipients; track r) {
+                <div>{{ r }}</div>
+              }
+              @for (b of row.badRecipients; track b) {
+                <div class="text-danger" data-test="bad-recipient">
+                  <i class="bi bi-exclamation-triangle me-1"></i>{{ b }} <span class="small">(ไม่ใช่อีเมล)</span>
+                </div>
+              }
+              @if (!row.recipients.length) {
+                <div class="text-danger" data-test="no-recipient">ไม่มีอีเมลที่ใช้ได้</div>
+              }
+            </td>
+            <td class="text-end">{{ row.allTotal === null ? '-' : (row.allTotal | number: '1.2-2') }}</td>
+            <td>{{ orderStatLabel[row.orderStat] }}</td>
+            <td data-cell="approval">
+              @if (isWaitingApproval(row)) {
+                <span class="badge text-bg-warning" data-test="waiting">{{ approvalLabel[row.approval] }}</span>
+              } @else {
+                {{ approvalLabel[row.approval] }}
+              }
+            </td>
+            <td>{{ sentLabel(row.emailSent) }}</td>
+            <td>{{ row.booked ? 'จองแล้ว' : '-' }}</td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="10" class="text-center text-muted py-3">ไม่พบข้อมูล</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <div class="text-end text-muted small" data-test="count">{{ v.rows.length | number }} รายการ</div>
+  }
+</section>
