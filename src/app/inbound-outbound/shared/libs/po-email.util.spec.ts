@@ -8,6 +8,7 @@ import {
   PO_APPROVAL_LABEL,
   PO_ORDER_STAT_LABEL,
   sentLabel,
+  wasEmailed,
 } from './po-email.util';
 
 const TODAY = new Date(2026, 11, 11)
@@ -58,5 +59,9 @@ describe('po-email.util', () => {
   it('marks only non-ready approvals as waiting', () => {
     expect((['ready', 'waitCheck', 'waitApprove'] as const).map(approval => isWaitingApproval({ approval })))
       .toEqual([false, true, true])
+  })
+
+  it('treats only an HU PO with emailSent true as already e-mailed', () => {
+    expect([true, false, null].map(emailSent => wasEmailed({ emailSent }))).toEqual([true, false, false])
   })
 })

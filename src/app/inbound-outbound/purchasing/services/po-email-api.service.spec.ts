@@ -1,0 +1,63 @@
+import { TestBed } from '@angular/core/testing';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../../environments/environment';
+import { apiErrorMessage } from '../../shared/libs/receiving.util';
+import { PoEmailApiService } from './po-email-api.service';
+
+describe('PoEmailApiService', () => {
+  let svc: PoEmailApiService
+  let http: HttpTestingController
+  const base = `${environment.oi}/inbound-outbound/po-emails`
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] })
+    svc = TestBed.inject(PoEmailApiService)
+    http = TestBed.inject(HttpTestingController)
+  })
+  afterEach(() => http.verify())
+
+  it('lists with the filter as query parameters', () => {
+    svc.list({ compType: 'HU', from: '2026-12-01', to: '2026-12-10', state: 'unsent' }).subscribe()
+    const req = http.expectOne(r => r.url === base)
+    expect(req.request.method).toBe('GET')
+    expect(req.request.params.get('compType')).toBe('HU')
+    expect(req.request.params.get('state')).toBe('unsent')
+    req.flush([])
+  })
+
+  it('reads the document as a blob from an encoded path', async () => {
+    const result = firstValueFrom(svc.getDocument('HU', 'PO 26/001'))
+    const req = http.expectOne(`${base}/HU/PO%2026%2F001/document`)
+    expect(req.request.method).toBe('GET')
+    expect(req.request.responseType).toBe('blob')
+    expect(req.request.headers.has('Authorization')).toBeFalse()
+    const pdf = new Blob(['%PDF-1.7'], { type: 'application/pdf' })
+    req.flush(pdf)
+
+    expect(await result).toBe(pdf)
+  })
+
+  it('parses the JSON { error } out of a blob error body', async () => {
+    const result = firstValueFrom(svc.getDocument('DN', 'DN2600002')).catch(e => e)
+    http.expectOne(`${base}/DN/DN2600002/document`).flush(
+      new Blob([JSON.stringify({ error: 'ไม่พบใบสั่งซื้อ' })], { type: 'application/json' }),
+      { status: 404, statusText: 'Not Found' },
+    )
+
+    const err = await result
+    expect(err).toEqual(jasmine.any(HttpErrorResponse))
+    expect(err.status).toBe(404)
+    expect(apiErrorMessage(err)).toBe('ไม่พบใบสั่งซื้อ')
+  })
+
+  it('leaves no message when the error body is not JSON', async () => {
+    const result = firstValueFrom(svc.getDocument('HU', 'PO1')).catch(e => e)
+    http.expectOne(`${base}/HU/PO1/document`).flush(new Blob(['<html>bad gateway</html>']), { status: 502, statusText: 'Bad Gateway' })
+
+    const err = await result
+    expect(err.status).toBe(502)
+    expect(apiErrorMessage(err)).toBeNull()
+  })
+})

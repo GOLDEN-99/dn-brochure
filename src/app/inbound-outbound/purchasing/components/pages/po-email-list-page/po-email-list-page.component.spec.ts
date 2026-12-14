@@ -1,14 +1,18 @@
 import { TestBed } from '@angular/core/testing';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { of, throwError } from 'rxjs';
 import { ApiService } from '../../../../../shared/services/api.service';
+import { ToastService } from '../../../../../service/toast/toast.service';
 import { environment } from '../../../../../../environments/environment';
 import { TPoEmailRow } from '../../../../shared/types/po-email.type';
+import { DocumentTabService, TDocumentTab } from '../../../services/document-tab.service';
 import { PoEmailListPageComponent } from './po-email-list-page.component';
 
 const URL = `${environment.oi}/inbound-outbound/po-emails`
+const HINT = 'สร้างจากข้อมูลปัจจุบัน อาจต่างจากฉบับที่ส่งไปแล้ว'
 const PAGE = '/inbound-outbound/purchasing/po-emails'
 
 const row = (over: Partial<TPoEmailRow> = {}): TPoEmailRow => ({
@@ -21,6 +25,9 @@ const row = (over: Partial<TPoEmailRow> = {}): TPoEmailRow => ({
 describe('PoEmailListPageComponent', () => {
   let apiSpy: jasmine.SpyObj<ApiService>
   let harness: RouterTestingHarness
+  let tab: jasmine.SpyObj<TDocumentTab>
+  let tabs: jasmine.SpyObj<DocumentTabService>
+  let toast: jasmine.SpyObj<ToastService>
 
   const el = () => harness.routeNativeElement as HTMLElement
   const rows = () => Array.from(el().querySelectorAll('[data-row="po"]'))
@@ -38,9 +45,17 @@ describe('PoEmailListPageComponent', () => {
       row(),
       row({ compType: 'DN', orderNumb: 'DN2600002', recipients: ['c@y.com'], badRecipients: ['not-mail'], approval: 'waitApprove', orderStat: '2', allTotal: null, emailSent: null, booked: true }),
     ]) as any)
+    tab = jasmine.createSpyObj<TDocumentTab>('TDocumentTab', ['show', 'close'])
+    tabs = jasmine.createSpyObj<DocumentTabService>('DocumentTabService', ['open'])
+    tabs.open.and.returnValue(tab)
+    toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'danger'])
     TestBed.configureTestingModule({
       providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
         { provide: ApiService, useValue: apiSpy },
+        { provide: DocumentTabService, useValue: tabs },
+        { provide: ToastService, useValue: toast },
         provideRouter([{ path: 'inbound-outbound/purchasing/po-emails', component: PoEmailListPageComponent }]),
       ],
     })
@@ -61,7 +76,10 @@ describe('PoEmailListPageComponent', () => {
     expect(text(rows()[1])).toContain('รับบางส่วน')
     expect(text(rows()[1])).toContain('ไม่ได้บันทึก (DN)')
     expect(text(el().querySelector('[data-test="count"]')!)).toBe('2 รายการ')
-    expect(el().querySelector('button:not(.bi-calendar3)')).toBeNull()
+    // No send button yet: the only row action is the PO document.
+    const buttons = Array.from(el().querySelectorAll('table button'))
+    expect(buttons.length).toBe(2)
+    expect(buttons.every(b => b.matches('[data-test="open-document"]'))).toBeTrue()
   })
 
   it('sends the default filter to the API when the URL has none', async () => {
@@ -117,5 +135,102 @@ describe('PoEmailListPageComponent', () => {
 
     expect(text(el())).toContain('ไม่พบข้อมูล')
     expect(text(el().querySelector('[data-test="count"]')!)).toBe('0 รายการ')
+  })
+
+  describe('PO document', () => {
+    const DOC_URL = (compType: string, orderNumb: string) => `${URL}/${compType}/${orderNumb}/document`
+    const docButton = (i: number) => rows()[i].querySelector('[data-test="open-document"]') as HTMLButtonElement
+    let http: HttpTestingController
+
+    /** The Blob error body is read asynchronously; wait a few macrotasks for it. */
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r))
+      harness.detectChanges()
+    }
+
+    beforeEach(() => { http = TestBed.inject(HttpTestingController) })
+    afterEach(() => http.verify())
+
+    it('opens the tab on the click and gives it the PDF when it arrives', async () => {
+      await open()
+      docButton(0).click()
+      harness.detectChanges()
+
+      expect(tabs.open).toHaveBeenCalledTimes(1)
+      expect(tab.show).not.toHaveBeenCalled()
+      const pdf = new Blob(['%PDF-1.7'], { type: 'application/pdf' })
+      http.expectOne(DOC_URL('HU', 'PO2600001')).flush(pdf)
+      harness.detectChanges()
+
+      expect(tab.show).toHaveBeenCalledOnceWith(pdf)
+      expect(tab.close).not.toHaveBeenCalled()
+      expect(docButton(0).disabled).toBeFalse()
+      expect(text(docButton(0))).toBe('ดูใบสั่งซื้อ')
+    })
+
+    it('disables only that row while it loads, so a second click fetches nothing', async () => {
+      await open()
+      docButton(0).click()
+      harness.detectChanges()
+
+      expect(docButton(0).disabled).toBeTrue()
+      expect(text(docButton(0))).toBe('กำลังเปิด...')
+      expect(docButton(1).disabled).toBeFalse()
+      docButton(0).click()
+      harness.detectChanges()
+
+      expect(tabs.open).toHaveBeenCalledTimes(1)
+      http.expectOne(DOC_URL('HU', 'PO2600001')).flush(new Blob(['%PDF']))
+    })
+
+    it('closes the tab and shows the API error text when the PO is not found', async () => {
+      await open()
+      docButton(1).click()
+      http.expectOne(DOC_URL('DN', 'DN2600002')).flush(
+        new Blob([JSON.stringify({ error: 'ไม่พบใบสั่งซื้อ' })], { type: 'application/json' }),
+        { status: 404, statusText: 'Not Found' },
+      )
+      await settle()
+
+      expect(tab.close).toHaveBeenCalled()
+      expect(tab.show).not.toHaveBeenCalled()
+      expect(toast.danger).toHaveBeenCalledOnceWith('ไม่พบใบสั่งซื้อ')
+      expect(docButton(1).disabled).toBeFalse()
+    })
+
+    it('shows a generic text when the failure has no { error } body', async () => {
+      await open()
+      docButton(0).click()
+      http.expectOne(DOC_URL('HU', 'PO2600001')).flush(new Blob(['boom']), { status: 500, statusText: 'Server Error' })
+      await settle()
+
+      expect(tab.close).toHaveBeenCalled()
+      expect(toast.danger).toHaveBeenCalledOnceWith('เปิดใบสั่งซื้อไม่สำเร็จ')
+    })
+
+    it('asks to allow pop-ups and fetches nothing when the tab was blocked', async () => {
+      tabs.open.and.returnValue(null)
+      await open()
+      docButton(0).click()
+      harness.detectChanges()
+
+      http.expectNone(DOC_URL('HU', 'PO2600001'))
+      expect(toast.danger).toHaveBeenCalledOnceWith('เบราว์เซอร์บล็อกแท็บใหม่ กรุณาอนุญาตป๊อปอัปสำหรับเว็บนี้แล้วกดอีกครั้ง')
+      expect(docButton(0).disabled).toBeFalse()
+    })
+
+    it('warns that the document may differ only on rows already e-mailed', async () => {
+      apiSpy.get.and.returnValue(of([
+        row({ orderNumb: 'PO1', emailSent: true }),
+        row({ orderNumb: 'PO2', emailSent: false }),
+        row({ compType: 'DN', orderNumb: 'DN3', emailSent: null }),
+      ]) as any)
+      await open()
+
+      const hints = rows().map(r => r.querySelector('[data-test="document-hint"]'))
+      expect(text(hints[0]!)).toBe(HINT)
+      expect(hints[1]).toBeNull()
+      expect(hints[2]).toBeNull()
+    })
   })
 })

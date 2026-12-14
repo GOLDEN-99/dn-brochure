@@ -1,16 +1,49 @@
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { catchError, from, Observable, switchMap, throwError } from 'rxjs';
 import { ApiService } from '../../../shared/services/api.service';
 import { environment } from '../../../../environments/environment';
 import { TPoEmailApiParams, TPoEmailRow } from '../../shared/types/po-email.type';
+import { TCompType } from '../../shared/types/receiving.type';
 
 /** other-income-api `/inbound-outbound/po-emails`: open HU and DN POs to e-mail to suppliers (read-only). */
 @Injectable({ providedIn: 'root' })
 export class PoEmailApiService {
   private readonly api = inject(ApiService)
+  /** `ApiService` has no `responseType`; the PDF call goes to `HttpClient` directly (same interceptors). */
+  private readonly http = inject(HttpClient)
   private readonly url = `${environment.oi}/inbound-outbound/po-emails`
 
   list(params: TPoEmailApiParams): Observable<TPoEmailRow[]> {
     return this.api.get<TPoEmailRow[]>(this.url, { params: { ...params } })
   }
+
+  /**
+   * The PO as a PDF, rendered from the live PO data. A refusal (400, 404) comes back with its `{ error }`
+   * body already parsed out of the Blob, so `apiErrorMessage` reads it like any other call.
+   */
+  getDocument(compType: TCompType, orderNumb: string): Observable<Blob> {
+    const url = `${this.url}/${encodeURIComponent(compType)}/${encodeURIComponent(orderNumb)}/document`
+    return this.http.get(url, { responseType: 'blob' }).pipe(
+      catchError(err => from(withJsonErrorBody(err)).pipe(switchMap(parsed => throwError(() => parsed)))),
+    )
+  }
+}
+
+/** With `responseType: 'blob'` the error body is a Blob too; swap in its JSON (or null when it is not JSON). */
+async function withJsonErrorBody(err: unknown): Promise<unknown> {
+  if (!(err instanceof HttpErrorResponse) || !(err.error instanceof Blob)) return err
+  let body: unknown = null
+  try {
+    body = JSON.parse(await err.error.text())
+  } catch {
+    body = null
+  }
+  return new HttpErrorResponse({
+    error: body,
+    headers: err.headers,
+    status: err.status,
+    statusText: err.statusText,
+    url: err.url ?? undefined,
+  })
 }

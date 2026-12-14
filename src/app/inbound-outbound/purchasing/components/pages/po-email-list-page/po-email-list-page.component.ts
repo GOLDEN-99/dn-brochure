@@ -4,10 +4,11 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { NgbDateStruct } from '@ng-bootstrap/ng-bootstrap';
-import { map, Observable, of, switchMap } from 'rxjs';
+import { finalize, map, Observable, of, switchMap } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { DatePickerComponent } from '../../../../../shared/components/date-picker/date-picker.component';
 import { isoToNgbDate, ngbDateToIso } from '../../../../../other-income/shared/libs/date-time';
+import { ToastService } from '../../../../../service/toast/toast.service';
 import { apiErrorMessage } from '../../../../shared/libs/receiving.util';
 import {
   filterFromQuery,
@@ -18,16 +19,22 @@ import {
   PO_EMAIL_STATE_LABEL,
   PO_ORDER_STAT_LABEL,
   sentLabel,
+  wasEmailed,
 } from '../../../../shared/libs/po-email.util';
-import { TPoEmailFilter, TPoEmailState, TPoEmailView } from '../../../../shared/types/po-email.type';
+import { TPoEmailFilter, TPoEmailRow, TPoEmailState, TPoEmailView } from '../../../../shared/types/po-email.type';
+import { DocumentTabService } from '../../../services/document-tab.service';
 import { PoEmailApiService } from '../../../services/po-email-api.service';
 
 const LOAD_FAILED = 'โหลดรายการใบสั่งซื้อไม่สำเร็จ'
+const DOCUMENT_FAILED = 'เปิดใบสั่งซื้อไม่สำเร็จ'
+const DOCUMENT_TAB_BLOCKED = 'เบราว์เซอร์บล็อกแท็บใหม่ กรุณาอนุญาตป๊อปอัปสำหรับเว็บนี้แล้วกดอีกครั้ง'
+
+const poKey = (row: Pick<TPoEmailRow, 'compType' | 'orderNumb'>) => `${row.compType}:${row.orderNumb}`
 
 /**
- * Open HU and DN purchase orders that purchasing will e-mail to suppliers. Read-only: the send button
- * waits for the e-mail format (SUPPLIER-PO-EMAIL-PLAN.md, step 3). Filters live in the URL query, next
- * to `emplCode`, so a filtered list can be bookmarked and shared.
+ * Open HU and DN purchase orders that purchasing will e-mail to suppliers. No send button yet: it
+ * waits for the e-mail format (SUPPLIER-PO-EMAIL-PLAN.md, step 3); each row can open its PO document.
+ * Filters live in the URL query, next to `emplCode`, so a filtered list can be bookmarked and shared.
  */
 @Component({
   selector: 'app-po-email-list-page',
@@ -40,6 +47,8 @@ export class PoEmailListPageComponent {
   private readonly api = inject(PoEmailApiService)
   private readonly route = inject(ActivatedRoute)
   private readonly router = inject(Router)
+  private readonly documentTabs = inject(DocumentTabService)
+  private readonly toast = inject(ToastService)
 
   readonly approvalLabel = PO_APPROVAL_LABEL
   readonly orderStatLabel = PO_ORDER_STAT_LABEL
@@ -47,8 +56,12 @@ export class PoEmailListPageComponent {
   readonly stateOptions = Object.keys(PO_EMAIL_STATE_LABEL) as TPoEmailState[]
   readonly sentLabel = sentLabel
   readonly isWaitingApproval = isWaitingApproval
+  readonly wasEmailed = wasEmailed
 
   readonly view = signal<TPoEmailView>({ kind: 'loading' })
+
+  /** Rows whose PO document is being fetched (`compType:orderNumb`): their button is disabled. */
+  readonly openingDocuments = signal<ReadonlySet<string>>(new Set())
 
   private readonly queryParamMap = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
@@ -71,6 +84,43 @@ export class PoEmailListPageComponent {
   setTo(date: NgbDateStruct) { this.update({ to: ngbDateToIso(date) }) }
   setCompCode(value: string) { this.update({ compCode: value }) }
   setState(value: TPoEmailState) { this.update({ state: value }) }
+
+  isOpeningDocument(row: TPoEmailRow): boolean {
+    return this.openingDocuments().has(poKey(row))
+  }
+
+  /**
+   * The tab opens inside the click (so the popup blocker allows it) and gets the PDF when it arrives;
+   * on failure it is closed and the API's `{ error }` text (or a generic one) is shown as a toast.
+   */
+  openDocument(row: TPoEmailRow) {
+    const key = poKey(row)
+    if (this.openingDocuments().has(key)) return
+    const tab = this.documentTabs.open()
+    if (!tab) {
+      this.toast.danger(DOCUMENT_TAB_BLOCKED)
+      return
+    }
+    this.setOpening(key, true)
+    this.api.getDocument(row.compType, row.orderNumb)
+      .pipe(finalize(() => this.setOpening(key, false)))
+      .subscribe({
+        next: pdf => tab.show(pdf),
+        error: err => {
+          tab.close()
+          this.toast.danger(apiErrorMessage(err) ?? DOCUMENT_FAILED)
+        },
+      })
+  }
+
+  private setOpening(key: string, opening: boolean) {
+    this.openingDocuments.update(keys => {
+      const next = new Set(keys)
+      if (opening) next.add(key)
+      else next.delete(key)
+      return next
+    })
+  }
 
   /** Shows the spinner first, then the rows, or the API's own `{ error }` text when it refused the filter. */
   private load(filter: TPoEmailFilter): Observable<TPoEmailView> {

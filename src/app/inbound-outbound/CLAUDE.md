@@ -22,10 +22,12 @@ src/app/inbound-outbound/
 │   │   ├── forms/walk-in-check-in-form/   Truck without a booking
 │   │   └── pages/receiving-board-page/    Check-in, queue, gates — the gate-house screen
 │   └── services/receiving-api.service.ts
-├── purchasing/                          Employee gate: list of open POs to e-mail to suppliers (read-only)
+├── purchasing/                          Employee gate: list of open POs to e-mail to suppliers (no send yet)
 │   ├── purchasing.routes.ts             PURCHASING_ROUTES: `purchasing/po-emails`
-│   ├── components/pages/po-email-list-page/   Filters in the URL query, one view-state union, table
-│   └── services/po-email-api.service.ts   GET /inbound-outbound/po-emails
+│   ├── components/pages/po-email-list-page/   Filters in the URL query, one view-state union, table, PO PDF per row
+│   └── services/
+│       ├── po-email-api.service.ts      GET /inbound-outbound/po-emails, GET .../{compType}/{orderNumb}/document (PDF)
+│       └── document-tab.service.ts      window.open + object URL for the PDF (faked in specs)
 ├── supplier/                            Public: no employee, no internal links
 │   ├── supplier.routes.ts
 │   ├── components/pages/
@@ -86,7 +88,23 @@ router backtracks into the gated route for `warehouse/...`).
 
 Contract: `SUPPLIER-PO-EMAIL-PLAN.md` (workspace root), "Step 1 — the list"; `shared/types/po-email.type.ts` mirrors it.
 
-- **Read-only until the e-mail format is decided.** No selection, no send button. Step 3 (send + log) adds them.
+- **No send until the e-mail format is decided.** No selection, no send button. Step 3 (send + log) adds them.
+  The one row action is **ดูใบสั่งซื้อ** (view the PO document).
+- **PO document** = `PoEmailApiService.getDocument(compType, orderNumb)` → `GET
+  ${environment.oi}/inbound-outbound/po-emails/{compType}/{orderNumb}/document` (segments encoded,
+  `responseType: 'blob'`, no auth header, `HttpClient` directly because `ApiService` has no `responseType`).
+  200 is `application/pdf`; 400 `{ error }` / 404 `{ error: "ไม่พบใบสั่งซื้อ" }` arrive as a Blob, and the service
+  parses them back to JSON so `apiErrorMessage` works.
+  - The tab is opened **inside the click** (`DocumentTabService.open()` → `window.open('', '_blank')`, opener cut),
+    then pointed at an object URL when the PDF arrives; the URL is revoked after 60 s. On failure the tab is
+    closed and the `{ error }` text (else `เปิดใบสั่งซื้อไม่สำเร็จ`) is a toast. A blocked tab (`open()` returns
+    `null`) is a toast asking to allow pop-ups, and nothing is fetched: a later `window.open` is outside the
+    click and would be blocked too. Keep `window` / `URL` calls in that service so specs can fake them.
+  - In-flight rows live in `openingDocuments` (a set of `compType:orderNumb`), not in the view union: that row's
+    button is disabled with a spinner, other rows stay clickable.
+  - The PDF is rendered from **live** PO data; no copy of what the legacy app e-mailed is kept. Rows with
+    `wasEmailed(row)` (HU `emailSent === true`; DN is never flagged, it has no sent flag) show a muted hint
+    "สร้างจากข้อมูลปัจจุบัน อาจต่างจากฉบับที่ส่งไปแล้ว".
 - **Filters live in the URL query**, next to `emplCode`. The page reads them with `filterFromQuery` (a missing or
   invalid value falls back to the default: both companies, 30 days ending today, `unsent`) and writes them with
   `filterToQuery` using `queryParamsHandling: 'merge'`, so `emplCode` survives and an empty value removes its key.
