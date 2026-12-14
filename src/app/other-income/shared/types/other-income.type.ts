@@ -772,6 +772,55 @@ export type TGetOrderConfirmationReportParams = {
   receDateTo?: string
 }
 
+// ---------- Order straddle report (GET /v2/report/order-straddle) ----------
+
+export type TOrderStraddleStatus = 'CrossesSettlement' | 'CrossesContractEnd' | 'OpenPeriod'
+
+export type TOrderStraddleReceipt = {
+  receNumb: string
+  orderNumb: string
+  billNumb: TMaybe<string>
+  billDate: string
+  receDate: string
+  amount: number
+  status: TOrderStraddleStatus
+  settlementId: TMaybe<number>
+}
+
+export type TOrderStraddleCrossedSettlement = {
+  settlementId: number
+  periodName: string
+  endDate: string
+  straddleAmount: number
+  manualCorrectionOrderAmount: number
+  lagCorrectionOrderAmount: number
+}
+
+export type TOrderStraddleContract = {
+  contractId: number
+  compCode: string
+  compName: TMaybe<string>
+  compType: 'DN' | 'HU'
+  contractLabelId: number
+  contractLabelName: string
+  settlementPeriod: number
+  startDate: string
+  endDate: string
+  totalAmount: number
+  crossesSettlementAmount: number
+  crossesContractEndAmount: number
+  openPeriodAmount: number
+  crossedSettlements: TOrderStraddleCrossedSettlement[]
+  receipts: TOrderStraddleReceipt[]
+}
+
+export type TOrderStraddleParams = {
+  billDateFrom: string
+  billDateTo: string
+  compType?: 'DN' | 'HU'
+  compCode?: string
+}
+
 // ---------- Legacy types kept for accounting module compatibility ----------
 
 /** @deprecated use TContractLabel */

@@ -41,6 +41,8 @@ src/app/other-income/
 │   │   └── pages/                  {order,branch,promo}-contract-{list,create,detail,
 │   │                                accruals,settlements}-page, settlement-detail-page,
 │   │                                master-options-page (add/hide event + income labels)
+│   │                                order-straddle-report-page (read-only: receipts billed in an
+│   │                                earlier month than received)
 │   └── services/                   *-context.service.ts (per contract type, route-scoped
 │                                    state), other-income-purchase-api.service.ts,
 │                                    -period/-search-comp/-search-order/-search-product

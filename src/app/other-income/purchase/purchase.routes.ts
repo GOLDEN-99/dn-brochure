@@ -191,6 +191,12 @@ export const PURCHASE_ROUTES: Route = {
             ]
         },
         {
+            path: 'report/order-straddle',
+            loadComponent: () => import('../purchase/components/pages/order-straddle-report-page/order-straddle-report-page.component')
+                .then(c => c.OrderStraddleReportPageComponent)
+                .catch(handleLazyLoadError('purchase order-straddle-report'))
+        },
+        {
             path: 'options',
             loadComponent: () => import('../purchase/components/pages/master-options-page/master-options-page.component')
                 .then(c => c.MasterOptionsPageComponent)

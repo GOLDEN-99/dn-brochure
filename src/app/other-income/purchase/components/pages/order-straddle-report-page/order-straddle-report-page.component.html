@@ -1,0 +1,182 @@
+<h1 class="text-center">รายงานรับสินค้าข้ามเดือน (DC/Rebate)</h1>
+<p class="text-center text-muted">
+  ใบรับสินค้าภายใต้สัญญา DC/Rebate ที่ซัพพลายเออร์ออกบิลในเดือนก่อนหน้าเดือนที่เรารับสินค้า
+</p>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+  <app-date-picker
+    style="max-width: 160px"
+    [value]="billDateFromDate()"
+    (valueChange)="onBillDateFromChange($event)"
+  />
+  <app-date-picker
+    style="max-width: 160px"
+    [value]="billDateToDate()"
+    (valueChange)="onBillDateToChange($event)"
+  />
+  <select
+    class="form-select"
+    style="max-width: 120px"
+    name="compType"
+    [ngModel]="compType()"
+    (ngModelChange)="setCompType($event)"
+  >
+    <option value="">ทั้งหมด</option>
+    <option value="DN">{{ compTypeLabel.DN }}</option>
+    <option value="HU">{{ compTypeLabel.HU }}</option>
+  </select>
+  <input
+    class="form-control"
+    style="max-width: 140px"
+    name="compCode"
+    placeholder="รหัสซัพ"
+    [ngModel]="compCode()"
+    (change)="setCompCode($any($event.target).value)"
+  />
+  <button
+    class="btn btn-outline-success ms-auto"
+    [disabled]="loading() || rows().length === 0"
+    (click)="exportExcel()"
+  >
+    <i class="bi bi-file-earmark-excel"></i>
+    Export Excel
+  </button>
+</div>
+
+@if (loading()) {
+  <div class="text-center py-4">
+    <div
+      class="spinner-border spinner-border-sm text-secondary"
+      role="status"
+    ></div>
+    <span class="ms-2 text-muted">กำลังโหลด...</span>
+  </div>
+} @else if (error()) {
+  <div class="alert alert-danger" data-test="error">{{ error() }}</div>
+} @else {
+  <table class="table table-bordered" style="font-size: 12px">
+    <thead>
+      <tr>
+        <th></th>
+        <th>เลขที่สัญญา</th>
+        <th>กิจกรรม</th>
+        <th>บริษัท</th>
+        <th>รหัสซัพ</th>
+        <th>ชื่อซัพ</th>
+        <th>กิจกรรมเริ่ม</th>
+        <th>กิจกรรมจบ</th>
+        <th class="text-end">จำนวนใบรับ</th>
+        <th class="text-end">ยอดรวม</th>
+        <th class="text-end">{{ statusLabel.CrossesSettlement }}</th>
+        <th class="text-end">{{ statusLabel.CrossesContractEnd }}</th>
+        <th class="text-end">{{ statusLabel.OpenPeriod }}</th>
+      </tr>
+    </thead>
+    @for (row of rows(); track row.contractId) {
+      <tbody data-row="contract">
+        <tr>
+          <td>
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-secondary toggle"
+              data-test="toggle"
+              [attr.aria-expanded]="expanded().has(row.contractId)"
+              (click)="toggle(row.contractId)"
+            >
+              <i class="bi" [class.bi-chevron-down]="expanded().has(row.contractId)" [class.bi-chevron-right]="!expanded().has(row.contractId)"></i>
+            </button>
+          </td>
+          <td><a [routerLink]="['../../order', row.contractId]">{{ row.contractId }}</a></td>
+          <td>{{ row.contractLabelName }}</td>
+          <td>
+            <span class="badge text-bg-light">{{ row.compType }}</span>
+          </td>
+          <td>{{ row.compCode }}</td>
+          <td>{{ row.compName || "-" }}</td>
+          <td>{{ row.startDate | date: "dd/MM/yyyy" }}</td>
+          <td>{{ row.endDate | date: "dd/MM/yyyy" }}</td>
+          <td class="text-end">{{ row.receipts.length | number }}</td>
+          <td class="text-end">{{ row.totalAmount | number: "1.2-2" }}</td>
+          <td class="text-end">{{ row.crossesSettlementAmount | number: "1.2-2" }}</td>
+          <td class="text-end">{{ row.crossesContractEndAmount | number: "1.2-2" }}</td>
+          <td class="text-end">{{ row.openPeriodAmount | number: "1.2-2" }}</td>
+        </tr>
+        @if (expanded().has(row.contractId)) {
+          <tr data-row="detail">
+            <td></td>
+            <td colspan="12">
+              @if (row.crossedSettlements.length) {
+                <table class="table table-sm table-bordered mb-3" data-table="settlements">
+                  <thead>
+                    <tr>
+                      <th>งวด</th>
+                      <th>วันสิ้นสุดงวด</th>
+                      <th class="text-end">ยอดรับข้ามงวด</th>
+                      <th class="text-end">ยอดปรับ manual</th>
+                      <th class="text-end">ยอดปรับ lag</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (s of row.crossedSettlements; track s.settlementId) {
+                      <tr>
+                        <td>{{ s.periodName }}</td>
+                        <td>{{ s.endDate | date: "dd/MM/yyyy" }}</td>
+                        <td class="text-end">{{ s.straddleAmount | number: "1.2-2" }}</td>
+                        <td class="text-end">{{ s.manualCorrectionOrderAmount | number: "1.2-2" }}</td>
+                        <td class="text-end">{{ s.lagCorrectionOrderAmount | number: "1.2-2" }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              }
+              <table class="table table-sm table-bordered mb-0" data-table="receipts">
+                <thead>
+                  <tr>
+                    <th>เลขที่รับสินค้า</th>
+                    <th>เลขที่สั่งซื้อ</th>
+                    <th>เลขที่บิล</th>
+                    <th>วันที่บิล</th>
+                    <th>วันที่รับสินค้า</th>
+                    <th class="text-end">ยอดรับเข้า</th>
+                    <th>สถานะ</th>
+                    <th>เลขที่งวด</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of row.receipts; track r.receNumb) {
+                    <tr>
+                      <td>{{ r.receNumb }}</td>
+                      <td>{{ r.orderNumb }}</td>
+                      <td>{{ r.billNumb || "-" }}</td>
+                      <td>{{ r.billDate | date: "dd/MM/yyyy" }}</td>
+                      <td>{{ r.receDate | date: "dd/MM/yyyy" }}</td>
+                      <td class="text-end">{{ r.amount | number: "1.2-2" }}</td>
+                      <td><span class="badge text-bg-light">{{ statusLabel[r.status] }}</span></td>
+                      <td>{{ r.settlementId ?? "-" }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </td>
+          </tr>
+        }
+      </tbody>
+    } @empty {
+      <tbody>
+        <tr>
+          <td colspan="13" class="text-center text-muted py-3">ไม่พบข้อมูล</td>
+        </tr>
+      </tbody>
+    }
+  </table>
+
+  @if (rows().length) {
+    <div class="d-flex justify-content-end gap-3 text-muted" style="font-size: 12px" data-test="summary">
+      <span>{{ rows().length | number }} สัญญา</span>
+      <span>รวม {{ totalAmount() | number: "1.2-2" }}</span>
+      <span>{{ statusLabel.CrossesSettlement }} {{ totalCrossesSettlement() | number: "1.2-2" }}</span>
+      <span>{{ statusLabel.CrossesContractEnd }} {{ totalCrossesContractEnd() | number: "1.2-2" }}</span>
+      <span>{{ statusLabel.OpenPeriod }} {{ totalOpenPeriod() | number: "1.2-2" }}</span>
+    </div>
+  }
+}
