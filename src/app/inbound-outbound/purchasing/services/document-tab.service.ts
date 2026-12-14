@@ -18,24 +18,27 @@ export type TDocumentTab = {
  */
 @Injectable({ providedIn: 'root' })
 export class DocumentTabService {
-  open(): TDocumentTab {
+  /**
+   * `null` when the browser blocked the tab. Retrying after the PDF arrives would be blocked as well (it is no
+   * longer inside the click), so the caller tells the user instead of fetching.
+   */
+  open(): TDocumentTab | null {
     const tab = window.open('', '_blank')
-    if (tab) {
-      tab.opener = null
-      try {
-        tab.document.title = 'กำลังโหลดใบสั่งซื้อ...'
-      } catch {
-        // A browser that does not give us the blank document still navigates the tab below.
-      }
+    if (!tab) return null
+    tab.opener = null
+    try {
+      tab.document.title = 'กำลังโหลดใบสั่งซื้อ...'
+    } catch {
+      // A browser that does not give us the blank document still navigates the tab below.
     }
     return {
       show: pdf => {
+        if (tab.closed) return
         const url = URL.createObjectURL(pdf)
-        if (tab && !tab.closed) tab.location.href = url
-        else window.open(url, '_blank')
+        tab.location.href = url
         setTimeout(() => URL.revokeObjectURL(url), DOCUMENT_URL_TTL_MS)
       },
-      close: () => tab?.close(),
+      close: () => tab.close(),
     }
   }
 }

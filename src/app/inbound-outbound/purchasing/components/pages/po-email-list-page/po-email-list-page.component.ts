@@ -27,6 +27,7 @@ import { PoEmailApiService } from '../../../services/po-email-api.service';
 
 const LOAD_FAILED = 'โหลดรายการใบสั่งซื้อไม่สำเร็จ'
 const DOCUMENT_FAILED = 'เปิดใบสั่งซื้อไม่สำเร็จ'
+const DOCUMENT_TAB_BLOCKED = 'เบราว์เซอร์บล็อกแท็บใหม่ กรุณาอนุญาตป๊อปอัปสำหรับเว็บนี้แล้วกดอีกครั้ง'
 
 const poKey = (row: Pick<TPoEmailRow, 'compType' | 'orderNumb'>) => `${row.compType}:${row.orderNumb}`
 
@@ -96,6 +97,10 @@ export class PoEmailListPageComponent {
     const key = poKey(row)
     if (this.openingDocuments().has(key)) return
     const tab = this.documentTabs.open()
+    if (!tab) {
+      this.toast.danger(DOCUMENT_TAB_BLOCKED)
+      return
+    }
     this.setOpening(key, true)
     this.api.getDocument(row.compType, row.orderNumb)
       .pipe(finalize(() => this.setOpening(key, false)))

@@ -97,8 +97,9 @@ Contract: `SUPPLIER-PO-EMAIL-PLAN.md` (workspace root), "Step 1 — the list"; `
   parses them back to JSON so `apiErrorMessage` works.
   - The tab is opened **inside the click** (`DocumentTabService.open()` → `window.open('', '_blank')`, opener cut),
     then pointed at an object URL when the PDF arrives; the URL is revoked after 60 s. On failure the tab is
-    closed and the `{ error }` text (else `เปิดใบสั่งซื้อไม่สำเร็จ`) is a toast. Keep `window` / `URL` calls in
-    that service so specs can fake them.
+    closed and the `{ error }` text (else `เปิดใบสั่งซื้อไม่สำเร็จ`) is a toast. A blocked tab (`open()` returns
+    `null`) is a toast asking to allow pop-ups, and nothing is fetched: a later `window.open` is outside the
+    click and would be blocked too. Keep `window` / `URL` calls in that service so specs can fake them.
   - In-flight rows live in `openingDocuments` (a set of `compType:orderNumb`), not in the view union: that row's
     button is disabled with a spinner, other rows stay clickable.
   - The PDF is rendered from **live** PO data; no copy of what the legacy app e-mailed is kept. Rows with

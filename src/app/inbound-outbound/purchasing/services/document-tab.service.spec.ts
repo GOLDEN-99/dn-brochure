@@ -24,7 +24,7 @@ describe('DocumentTabService', () => {
   })
 
   it('points the tab at the PDF and revokes the URL after the TTL', () => {
-    svc.open().show(pdf)
+    svc.open()!.show(pdf)
 
     expect(URL.createObjectURL).toHaveBeenCalledWith(pdf)
     expect(fakeTab.location.href).toBe('blob:po-1')
@@ -35,17 +35,15 @@ describe('DocumentTabService', () => {
   })
 
   it('closes the tab on failure', () => {
-    svc.open().close()
+    svc.open()!.close()
 
     expect(fakeTab.close).toHaveBeenCalled()
   })
 
-  it('tries a new tab with the PDF when the first one was blocked', () => {
+  it('returns null when the browser blocked the tab, and opens nothing else', () => {
     (window.open as jasmine.Spy).and.returnValue(null)
-    const tab = svc.open()
-    tab.show(pdf)
-    tab.close()
 
-    expect(window.open).toHaveBeenCalledWith('blob:po-1', '_blank')
+    expect(svc.open()).toBeNull()
+    expect(window.open).toHaveBeenCalledTimes(1)
   })
 })

@@ -208,6 +208,17 @@ describe('PoEmailListPageComponent', () => {
       expect(toast.danger).toHaveBeenCalledOnceWith('เปิดใบสั่งซื้อไม่สำเร็จ')
     })
 
+    it('asks to allow pop-ups and fetches nothing when the tab was blocked', async () => {
+      tabs.open.and.returnValue(null)
+      await open()
+      docButton(0).click()
+      harness.detectChanges()
+
+      http.expectNone(DOC_URL('HU', 'PO2600001'))
+      expect(toast.danger).toHaveBeenCalledOnceWith('เบราว์เซอร์บล็อกแท็บใหม่ กรุณาอนุญาตป๊อปอัปสำหรับเว็บนี้แล้วกดอีกครั้ง')
+      expect(docButton(0).disabled).toBeFalse()
+    })
+
     it('warns that the document may differ only on rows already e-mailed', async () => {
       apiSpy.get.and.returnValue(of([
         row({ orderNumb: 'PO1', emailSent: true }),
