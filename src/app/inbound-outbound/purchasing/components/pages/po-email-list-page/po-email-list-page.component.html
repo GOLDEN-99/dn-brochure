@@ -46,6 +46,7 @@
           <th>อนุมัติ</th>
           <th>ส่งอีเมล</th>
           <th>จองคิวรับ</th>
+          <th>ใบสั่งซื้อ</th>
         </tr>
       </thead>
       <tbody>
@@ -79,10 +80,25 @@
             </td>
             <td>{{ sentLabel(row.emailSent) }}</td>
             <td>{{ row.booked ? 'จองแล้ว' : '-' }}</td>
+            <td data-cell="document">
+              <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" data-test="open-document"
+                [disabled]="isOpeningDocument(row)" (click)="openDocument(row)">
+                @if (isOpeningDocument(row)) {
+                  <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>กำลังเปิด...
+                } @else {
+                  <i class="bi bi-file-earmark-pdf me-1"></i>ดูใบสั่งซื้อ
+                }
+              </button>
+              @if (wasEmailed(row)) {
+                <div class="small text-muted po-emails__hint" data-test="document-hint">
+                  สร้างจากข้อมูลปัจจุบัน อาจต่างจากฉบับที่ส่งไปแล้ว
+                </div>
+              }
+            </td>
           </tr>
         } @empty {
           <tr>
-            <td colspan="10" class="text-center text-muted py-3">ไม่พบข้อมูล</td>
+            <td colspan="11" class="text-center text-muted py-3">ไม่พบข้อมูล</td>
           </tr>
         }
       </tbody>

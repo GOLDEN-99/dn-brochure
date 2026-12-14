@@ -2,6 +2,12 @@
   font-size: 12px;
 }
 
+.po-emails__hint {
+  max-width: 11rem;
+  margin-top: 2px;
+  font-size: 11px;
+}
+
 .po-emails__wait {
   --bs-table-bg: var(--bs-warning-bg-subtle);
 }
