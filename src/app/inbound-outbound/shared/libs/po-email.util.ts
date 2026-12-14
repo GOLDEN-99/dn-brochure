@@ -41,6 +41,15 @@ export function isWaitingApproval(row: Pick<TPoEmailRow, 'approval'>): boolean {
   return row.approval !== 'ready'
 }
 
+/**
+ * The legacy app already e-mailed this PO (HU `emailSent`; DN does not track it, so never). The PO
+ * document is rendered from live data and no copy of the sent one is kept, so the page warns that the
+ * two may differ.
+ */
+export function wasEmailed(row: Pick<TPoEmailRow, 'emailSent'>): boolean {
+  return row.emailSent === true
+}
+
 const isoOf = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
