@@ -106,6 +106,18 @@ describe('PosCardInfoPageComponent', () => {
     expect(el().querySelector('.alert-warning')?.textContent).toContain('ปฏิเสธ')
   })
 
+  it('does not warn on a tender that is already INTEG, and says why Save is off', async () => {
+    await create([card('25', { settleMode: 'INTEG' })])
+    openRow('25')
+    expect(el().querySelector('.alert-warning')).toBeNull()
+    expect(text()).toContain('เลือกวิธีรับชำระที่ต่างจากปัจจุบันก่อน')
+
+    typeInto('select[aria-label="วิธีรับชำระ"]', 'MANUAL', 'change')
+    expect(text()).not.toContain('เลือกวิธีรับชำระที่ต่างจากปัจจุบันก่อน')
+    typeInto('select[aria-label="วิธีรับชำระ"]', 'INTEG', 'change')
+    expect(el().querySelector('.alert-warning')).toBeNull()
+  })
+
   it('needs two clicks to save, sends one PUT with the opened employee, swaps the row and reloads history', async () => {
     await create([card('0')])
     service.setSettleMode.and.returnValue(of(card('0', { settleMode: 'MANUAL' })))

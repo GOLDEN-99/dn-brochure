@@ -131,14 +131,14 @@
                       <div class="form-text mb-2">
                         {{ draftInfo()?.explain ?? unsetExplain }}
                       </div>
-                      @if (draft() === "INTEG") {
+                      @if (draft() === "INTEG" && changed()) {
                         <div class="alert alert-warning py-2 small" role="alert">
                           เครื่อง POS จะปฏิเสธวิธีชำระนี้ ถ้าไม่มีผู้ให้บริการชำระเงินรายใดรับรหัสบัตร {{ r.cardCode }}
                           — ตรวจสอบกับผู้ดูแลระบบก่อนบันทึก
                         </div>
                       }
                       <div class="d-flex align-items-center gap-2">
-                        <button type="button" class="btn btn-sm" [class]="armed() ? 'btn-danger' : 'btn-primary'" (click)="save()" [disabled]="!changed() || busy()">
+                        <button type="button" class="btn btn-sm" [class]="!changed() ? 'btn-secondary' : armed() ? 'btn-danger' : 'btn-primary'" (click)="save()" [disabled]="!changed() || busy()">
                           @if (busy()) {
                             <span class="spinner-border spinner-border-sm me-1"></span>
                           }
@@ -147,7 +147,9 @@
                         @if (armed()) {
                           <button type="button" class="btn btn-sm btn-link" (click)="armed.set(false)">ยกเลิก</button>
                         }
-                        @if (employee(); as me) {
+                        @if (!changed()) {
+                          <span class="small text-muted">เลือกวิธีรับชำระที่ต่างจากปัจจุบันก่อน จึงจะบันทึกได้</span>
+                        } @else if (employee(); as me) {
                           <span class="small text-muted">บันทึกในนาม {{ me.emplCode }} {{ me.emplName }}</span>
                         }
                       </div>
