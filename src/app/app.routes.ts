@@ -11,6 +11,7 @@ import { STOCK_ITEM_ROUTES } from './routes/stock-item.route';
 import { QUOTA_ITEM_ROUTES } from './routes/quota-item.route';
 import { CRM_PROMOTION_ROUTE } from './routes/crm-promotion.route';
 import { BRANCH_PHARMACIST_ROUTES } from './branch-pharmacist/branch-pharmacist.route';
+import { POS_TERMINAL_ROUTES } from './pos-terminal/pos-terminal.route';
 
 export const routes: Routes = [
     // Brochure & Marketing
@@ -38,6 +39,10 @@ export const routes: Routes = [
 
     // Branch drug-sale licence + assigned pharmacist (linked from HUG Inhouse)
     ...BRANCH_PHARMACIST_ROUTES,
+
+    // POS till confirmation for IT (linked from HUG Inhouse)
+    ...POS_TERMINAL_ROUTES,
+
     // Fallback routes
     {
         path: "notfound",
