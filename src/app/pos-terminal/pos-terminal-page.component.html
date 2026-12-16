@@ -1,0 +1,323 @@
+<section class="m-3 pos-terminal">
+  <div class="d-flex align-items-start justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+      <h1 class="m-0">ยืนยันเครื่อง POS</h1>
+      <p class="text-muted mb-0 small">
+        เครื่อง POS ใหม่ที่เข้าสู่ระบบครั้งแรกจะถูกปฏิเสธจนกว่า IT จะยืนยัน —
+        กรอกค่าสาขา หลักเครื่อง และ POSNumber ตามที่หน้าจอของเครื่องนั้นแสดง
+      </p>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      @if (employee(); as me) {
+        <span class="small text-muted">ผู้ทำรายการ: {{ me.emplCode }} {{ me.emplName }}</span>
+      }
+      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="tab() === 'terminals' ? load() : loadFindings()" [disabled]="tab() === 'terminals' ? loading() : findingsLoading()">
+        <i class="bi bi-arrow-repeat me-1"></i> รีเฟรช
+      </button>
+    </div>
+  </div>
+
+  <ul class="nav nav-tabs mb-3">
+    <li class="nav-item">
+      <button type="button" class="nav-link" [class.active]="tab() === 'terminals'" (click)="setTab('terminals')">เครื่อง POS</button>
+    </li>
+    <li class="nav-item">
+      <button type="button" class="nav-link" [class.active]="tab() === 'findings'" (click)="setTab('findings')">สิ่งที่ตรวจพบ</button>
+    </li>
+  </ul>
+
+  @if (tab() === 'terminals') {
+    @if (error()) {
+      <div class="alert alert-danger" role="alert">{{ error() }}</div>
+    }
+
+    <form class="d-flex flex-wrap gap-2 mb-3 align-items-center" (submit)="$event.preventDefault(); load()">
+      <input
+        type="text"
+        class="form-control form-control-sm pos-terminal__branch"
+        placeholder="รหัสสาขา (ว่าง = ทุกสาขา)"
+        aria-label="กรองด้วยรหัสสาขา"
+        [attr.maxlength]="maxLength.branchCode"
+        [value]="branchCode()"
+        (input)="branchCode.set($any($event.target).value)"
+      />
+      <select class="form-select form-select-sm w-auto" aria-label="สถานะ" [value]="state()" (change)="state.set($any($event.target).value); load()">
+        <option value="UNCONFIRMED">รอยืนยัน</option>
+        <option value="CONFIRMED">ยืนยันแล้ว</option>
+        <option value="">ทุกสถานะ</option>
+      </select>
+      <button type="submit" class="btn btn-sm btn-primary" [disabled]="loading()">ค้นหา</button>
+      <input
+        type="search"
+        class="form-control form-control-sm ms-auto pos-terminal__search"
+        placeholder="ค้นหา สาขา / POSNumber / เลขทะเบียนเครื่อง"
+        aria-label="ค้นหาในรายการ"
+        [value]="keyword()"
+        (input)="keyword.set($any($event.target).value)"
+      />
+    </form>
+
+    @if (permissionReason(); as reason) {
+      <div class="alert alert-warning py-2 small" role="status">ยืนยันเครื่องไม่ได้: {{ reason }}</div>
+    }
+
+    <div class="card">
+      <div class="card-body p-0 table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>สาขา</th>
+              <th>หลักเครื่อง</th>
+              <th>POSNumber ที่เครื่องรายงาน</th>
+              <th>เลขทะเบียนเครื่อง / regiNo</th>
+              <th>ทะเบียน DrugFront</th>
+              <th>พบครั้งแรก</th>
+              <th>สถานะ</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of visible(); track r.id) {
+              <tr [class.table-active]="openId() === r.id">
+                <td><span class="fw-semibold">{{ r.branchCode }}</span> {{ r.branchName }}</td>
+                <td>{{ r.terminalDigit }}</td>
+                <td>
+                  @if (r.posNumber) {
+                    {{ r.posNumber }}
+                  } @else {
+                    <span class="text-muted">ไม่มี</span>
+                  }
+                </td>
+                <td>{{ r.registerNumb }} / {{ r.regiNo }}</td>
+                <td>
+                  @if (drugFrontWarning(r.drugFrontRegiStat); as warning) {
+                    <span class="badge text-bg-warning text-wrap" title="ไม่ควรยืนยันเครื่องที่ DrugFront ยังไม่อนุมัติ">{{ warning }}</span>
+                  } @else {
+                    <span class="badge text-bg-success">อนุมัติแล้ว</span>
+                  }
+                </td>
+                <td>{{ r.validFrom | date: "dd/MM/yyyy HH:mm" }}</td>
+                <td>
+                  <span class="badge" [class]="r.state === 'CONFIRMED' ? 'text-bg-success' : 'text-bg-danger'">{{ stateLabel(r.state) }}</span>
+                  @if (r.state === 'CONFIRMED' && r.confirmedBy) {
+                    <div class="small text-muted">โดย {{ r.confirmedBy }}</div>
+                  }
+                </td>
+                <td class="text-end">
+                  @if (r.state === 'UNCONFIRMED') {
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      [class]="openId() === r.id ? 'btn-secondary' : 'btn-outline-primary'"
+                      [attr.aria-expanded]="openId() === r.id"
+                      [disabled]="!canConfirm(r)"
+                      [attr.title]="permissionReason()"
+                      (click)="toggle(r)"
+                    >
+                      {{ openId() === r.id ? "ปิด" : "ยืนยัน" }}
+                    </button>
+                  }
+                </td>
+              </tr>
+
+              @if (openId() === r.id) {
+                <tr class="pos-terminal__editor">
+                  <td colspan="8">
+                    @if (drugFrontWarning(r.drugFrontRegiStat); as warning) {
+                      <div class="alert alert-warning py-2" role="alert">
+                        {{ warning }} — IT ไม่ควรยืนยันเครื่องที่ DrugFront ยังไม่อนุมัติ (ยืนยันต่อได้ แต่โปรดตรวจสอบก่อน)
+                      </div>
+                    }
+                    @if (editorError()) {
+                      <div class="alert alert-danger py-2" role="alert">{{ editorError() }}</div>
+                    }
+                    <h2 class="h6">กรอกค่าตามที่หน้าจอของเครื่องแสดง (ไม่ต้องคัดลอกจากตาราง)</h2>
+                    <form class="row g-3" (submit)="$event.preventDefault(); confirm()">
+                      <div class="col-6 col-md-2">
+                        <label class="form-label small" [for]="'pt-branch-' + r.id">สาขา</label>
+                        <input
+                          type="text"
+                          class="form-control form-control-sm"
+                          [id]="'pt-branch-' + r.id"
+                          [class.is-invalid]="fieldErrors().branchCode"
+                          [attr.maxlength]="maxLength.branchCode"
+                          [value]="draft().branchCode"
+                          (input)="setDraft('branchCode', $any($event.target).value)"
+                        />
+                        @if (fieldErrors().branchCode; as msg) {
+                          <div class="invalid-feedback">{{ msg }}</div>
+                        }
+                      </div>
+                      <div class="col-6 col-md-2">
+                        <label class="form-label small" [for]="'pt-digit-' + r.id">หลักเครื่อง</label>
+                        <input
+                          type="text"
+                          inputmode="numeric"
+                          class="form-control form-control-sm"
+                          [id]="'pt-digit-' + r.id"
+                          [class.is-invalid]="fieldErrors().terminalDigit"
+                          maxlength="1"
+                          [value]="draft().terminalDigit"
+                          (input)="setDraft('terminalDigit', $any($event.target).value)"
+                        />
+                        @if (fieldErrors().terminalDigit; as msg) {
+                          <div class="invalid-feedback">{{ msg }}</div>
+                        }
+                      </div>
+                      <div class="col-12 col-md-3">
+                        <label class="form-label small" [for]="'pt-pos-' + r.id">POSNumber</label>
+                        <input
+                          type="text"
+                          class="form-control form-control-sm"
+                          [id]="'pt-pos-' + r.id"
+                          [class.is-invalid]="fieldErrors().posNumber"
+                          [attr.maxlength]="maxLength.posNumber"
+                          [value]="draft().posNumber"
+                          (input)="setDraft('posNumber', $any($event.target).value)"
+                        />
+                        @if (fieldErrors().posNumber; as msg) {
+                          <div class="invalid-feedback">{{ msg }}</div>
+                        } @else {
+                          <div class="form-text">เว้นว่างถ้าเครื่องแจ้งว่าไม่มี POSNumber</div>
+                        }
+                      </div>
+                      <div class="col-12 col-md-5">
+                        <label class="form-label small" [for]="'pt-ref-' + r.id">เลขที่เอกสารอ้างอิง (ถ้ามี)</label>
+                        <input
+                          type="text"
+                          class="form-control form-control-sm"
+                          [id]="'pt-ref-' + r.id"
+                          [class.is-invalid]="fieldErrors().declarationRef"
+                          [attr.maxlength]="maxLength.declarationRef"
+                          [value]="draft().declarationRef"
+                          (input)="setDraft('declarationRef', $any($event.target).value)"
+                        />
+                        @if (fieldErrors().declarationRef; as msg) {
+                          <div class="invalid-feedback">{{ msg }}</div>
+                        }
+                      </div>
+                      <div class="col-12">
+                        <label class="form-label small" [for]="'pt-note-' + r.id">หมายเหตุ (ถ้ามี)</label>
+                        <input
+                          type="text"
+                          class="form-control form-control-sm"
+                          [id]="'pt-note-' + r.id"
+                          [class.is-invalid]="fieldErrors().note"
+                          [attr.maxlength]="maxLength.note"
+                          [value]="draft().note"
+                          (input)="setDraft('note', $any($event.target).value)"
+                        />
+                        @if (fieldErrors().note; as msg) {
+                          <div class="invalid-feedback">{{ msg }}</div>
+                        }
+                      </div>
+                      <div class="col-12 d-flex align-items-center gap-2">
+                        <button type="submit" class="btn btn-sm btn-primary" [disabled]="busy() || !canConfirm(r)">
+                          @if (busy()) {
+                            <span class="spinner-border spinner-border-sm me-1"></span>
+                          }
+                          ยืนยันเครื่อง POS
+                        </button>
+                        <button type="button" class="btn btn-sm btn-link" (click)="openId.set(null)">ยกเลิก</button>
+                        @if (employee(); as me) {
+                          <span class="small text-muted">บันทึกในนาม {{ me.emplCode }} {{ me.emplName }}</span>
+                        }
+                      </div>
+                    </form>
+                  </td>
+                </tr>
+              }
+            } @empty {
+              <tr>
+                <td colspan="8" class="text-center text-muted py-4">
+                  @if (loading()) {
+                    <span class="spinner-border spinner-border-sm me-2"></span> กำลังโหลด...
+                  } @else {
+                    ไม่พบเครื่อง POS
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  } @else {
+    @if (findingsError()) {
+      <div class="alert alert-danger" role="alert">{{ findingsError() }}</div>
+    }
+
+    <form class="d-flex flex-wrap gap-2 mb-1 align-items-end" (submit)="$event.preventDefault(); loadFindings()">
+      <div>
+        <label class="form-label small mb-0" for="pt-f-branch">สาขา</label>
+        <input id="pt-f-branch" type="text" class="form-control form-control-sm pos-terminal__branch" placeholder="ทุกสาขา"
+               [attr.maxlength]="maxLength.branchCode" [value]="findingBranch()" (input)="findingBranch.set($any($event.target).value)" />
+      </div>
+      <div>
+        <label class="form-label small mb-0" for="pt-f-kind">ประเภท</label>
+        <input id="pt-f-kind" type="text" class="form-control form-control-sm" placeholder="ทุกประเภท"
+               [value]="findingKind()" (input)="findingKind.set($any($event.target).value)" />
+      </div>
+      <div>
+        <label class="form-label small mb-0" for="pt-f-from">ตั้งแต่วันที่</label>
+        <input id="pt-f-from" type="date" class="form-control form-control-sm" [value]="findingFrom()" (input)="findingFrom.set($any($event.target).value)" />
+      </div>
+      <div>
+        <label class="form-label small mb-0" for="pt-f-to">ถึงวันที่</label>
+        <input id="pt-f-to" type="date" class="form-control form-control-sm" [value]="findingTo()" (input)="findingTo.set($any($event.target).value)" />
+      </div>
+      <button type="submit" class="btn btn-sm btn-primary" [disabled]="findingsLoading() || !!findingRangeError()">ค้นหา</button>
+    </form>
+    <div class="form-text mb-3" [class.text-danger]="findingRangeError()">
+      {{ findingRangeError() ?? "ไม่ระบุวันที่ = 7 วันล่าสุด · แสดงล่าสุดก่อน สูงสุด 500 รายการ" }}
+    </div>
+
+    <div class="card">
+      <div class="card-body p-0 table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>เวลาที่พบ</th>
+              <th>ประเภท</th>
+              <th>สาขาที่เครื่องแจ้ง</th>
+              <th>สาขาที่บันทึกไว้</th>
+              <th>หลักเครื่อง</th>
+              <th>เลขทะเบียนเครื่อง / regiNo</th>
+              <th>ผู้ใช้</th>
+              <th>รายละเอียด</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (f of findings(); track f.id) {
+              <tr>
+                <td class="text-nowrap">{{ f.foundAt | date: "dd/MM/yyyy HH:mm" }}</td>
+                <td><span class="badge text-bg-secondary">{{ f.kind }}</span></td>
+                <td>{{ f.branchCode ?? "-" }}</td>
+                <td>{{ f.recordedBranch ?? "-" }}</td>
+                <td>{{ f.terminalDigit ?? "-" }}</td>
+                <td>{{ f.registerNumb ?? "-" }}{{ f.regiNo !== null ? " / " + f.regiNo : "" }}</td>
+                <td>{{ f.emplCode ?? "-" }}</td>
+                <td class="pos-terminal__detail small">
+                  @if (f.subject) {
+                    <div class="fw-semibold">{{ f.subject }}</div>
+                  }
+                  {{ f.detail }}
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="8" class="text-center text-muted py-4">
+                  @if (findingsLoading()) {
+                    <span class="spinner-border spinner-border-sm me-2"></span> กำลังโหลด...
+                  } @else {
+                    ไม่พบรายการที่ตรวจพบ
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+</section>
