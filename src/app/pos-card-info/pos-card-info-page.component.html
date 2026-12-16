@@ -1,0 +1,198 @@
+<section class="m-3 pos-card-info">
+  <div class="d-flex align-items-start justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+      <h1 class="m-0">ตั้งค่าวิธีรับชำระของ POS (CardInfo)</h1>
+      <p class="text-muted mb-0 small">
+        กำหนดว่าเครื่อง POS รุ่นใหม่ (DrugPOSApp) จะรับชำระแต่ละวิธีอย่างไร — การแก้ไขมีผลกับทุกเครื่องทุกสาขา
+        หน้านี้แก้ได้เฉพาะ "วิธีรับชำระ" ข้อมูลอื่นของ CardInfo ดูได้อย่างเดียว
+      </p>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      @if (employee(); as me) {
+        <span class="small text-muted">ผู้ทำรายการ: {{ me.emplCode }} {{ me.emplName }}</span>
+      }
+      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="load()" [disabled]="loading()">
+        <i class="bi bi-arrow-repeat me-1"></i> รีเฟรช
+      </button>
+    </div>
+  </div>
+
+  @if (error()) {
+    <div class="alert alert-danger" role="alert">{{ error() }}</div>
+  }
+
+  <!-- Legend + count per mode -->
+  <div class="row g-2 mb-3">
+    @for (m of modes; track m.mode) {
+      <div class="col-12 col-md-6 col-xl">
+        <div class="border rounded p-2 h-100 small">
+          <span class="badge text-bg-{{ m.tone }}">{{ m.label }}</span>
+          <span class="fw-semibold ms-1">{{ m.mode }}</span>
+          <span class="badge text-bg-light ms-1" [attr.aria-label]="'จำนวน ' + m.label">{{ summaryCount(m.mode) }}</span>
+          <div class="text-muted mt-1">{{ m.explain }}</div>
+        </div>
+      </div>
+    }
+    <div class="col-12 col-md-6 col-xl">
+      <div class="border border-warning rounded p-2 h-100 small">
+        <span class="badge text-bg-warning">{{ unsetLabel }}</span>
+        <span class="badge text-bg-light ms-1" aria-label="จำนวน ยังไม่กำหนด">{{ summaryCount(unset) }}</span>
+        <div class="text-muted mt-1">{{ unsetExplain }}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+    <select class="form-select form-select-sm w-auto" aria-label="กรองด้วยวิธีรับชำระ" [value]="modeFilter()" (change)="modeFilter.set($any($event.target).value)">
+      <option value="">ทุกวิธีรับชำระ</option>
+      @for (m of modes; track m.mode) {
+        <option [value]="m.mode">{{ m.label }} ({{ m.mode }})</option>
+      }
+      <option [value]="unset">{{ unsetLabel }}</option>
+    </select>
+    <input
+      type="search"
+      class="form-control form-control-sm ms-auto pos-card-info__search"
+      placeholder="ค้นหา รหัส / ชื่อ"
+      aria-label="ค้นหาในรายการ"
+      [value]="keyword()"
+      (input)="keyword.set($any($event.target).value)"
+    />
+  </div>
+
+  <div class="card">
+    <div class="card-body p-0 table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>รหัส</th>
+            <th>ชื่อ</th>
+            <th>ประเภทบัตร</th>
+            <th>แสดงใน DrugFront</th>
+            <th>SapCode</th>
+            <th>ประเภทลูกค้า</th>
+            <th>วิธีรับชำระ</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of visible(); track r.cardCode) {
+            <tr [class.table-active]="openCode() === r.cardCode">
+              <td class="fw-semibold">{{ r.cardCode }}</td>
+              <td>{{ r.cardName }}</td>
+              <td>{{ r.cardType ?? "-" }}</td>
+              <td>{{ r.showCard === "1" ? "ใช่" : "ไม่" }}</td>
+              <td>{{ r.sapCode ?? "-" }}</td>
+              <td>{{ r.custTypeCount }}</td>
+              <td>
+                @if (settleModeInfo(r.settleMode); as info) {
+                  <span class="badge text-bg-{{ info.tone }}">{{ info.label }}</span>
+                } @else if (r.settleMode === null) {
+                  <span class="badge text-bg-warning" title="เครื่อง POS จะไม่รับวิธีชำระนี้">{{ unsetLabel }}</span>
+                } @else {
+                  <span class="badge text-bg-danger">{{ r.settleMode }}</span>
+                }
+              </td>
+              <td class="text-end">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  [class]="openCode() === r.cardCode ? 'btn-secondary' : 'btn-outline-primary'"
+                  [attr.aria-expanded]="openCode() === r.cardCode"
+                  (click)="toggle(r)"
+                >
+                  {{ openCode() === r.cardCode ? "ปิด" : "แก้ไข" }}
+                </button>
+              </td>
+            </tr>
+
+            @if (openCode() === r.cardCode) {
+              <tr class="pos-card-info__editor">
+                <td colspan="8">
+                  @if (editorError()) {
+                    <div class="alert alert-danger py-2" role="alert">{{ editorError() }}</div>
+                  }
+                  <div class="row g-4">
+                    <div class="col-12 col-lg-7">
+                      <h2 class="h6">วิธีรับชำระของ {{ r.cardCode }} {{ r.cardName }}</h2>
+                      <select
+                        class="form-select form-select-sm pos-card-info__select"
+                        aria-label="วิธีรับชำระ"
+                        [value]="draft()"
+                        (change)="setDraft($any($event.target).value)"
+                      >
+                        @if (r.settleMode === null) {
+                          <option value="">{{ unsetLabel }}</option>
+                        }
+                        @for (m of modes; track m.mode) {
+                          <option [value]="m.mode" [selected]="draft() === m.mode">{{ m.label }} ({{ m.mode }})</option>
+                        }
+                      </select>
+                      <div class="form-text mb-2">
+                        {{ draftInfo()?.explain ?? unsetExplain }}
+                      </div>
+                      @if (draft() === "INTEG" && changed()) {
+                        <div class="alert alert-warning py-2 small" role="alert">
+                          เครื่อง POS จะปฏิเสธวิธีชำระนี้ ถ้าไม่มีผู้ให้บริการชำระเงินรายใดรับรหัสบัตร {{ r.cardCode }}
+                          — ตรวจสอบกับผู้ดูแลระบบก่อนบันทึก
+                        </div>
+                      }
+                      <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm" [class]="!changed() ? 'btn-secondary' : armed() ? 'btn-danger' : 'btn-primary'" (click)="save()" [disabled]="!changed() || busy()">
+                          @if (busy()) {
+                            <span class="spinner-border spinner-border-sm me-1"></span>
+                          }
+                          {{ armed() ? "ยืนยันบันทึก — มีผลกับทุกเครื่อง POS" : "บันทึก" }}
+                        </button>
+                        @if (armed()) {
+                          <button type="button" class="btn btn-sm btn-link" (click)="armed.set(false)">ยกเลิก</button>
+                        }
+                        @if (!changed()) {
+                          <span class="small text-muted">เลือกวิธีรับชำระที่ต่างจากปัจจุบันก่อน จึงจะบันทึกได้</span>
+                        } @else if (employee(); as me) {
+                          <span class="small text-muted">บันทึกในนาม {{ me.emplCode }} {{ me.emplName }}</span>
+                        }
+                      </div>
+                    </div>
+
+                    <div class="col-12 col-lg-5">
+                      <h2 class="h6">ประวัติการแก้ไข</h2>
+                      @if (historyLoading()) {
+                        <div class="small text-muted"><span class="spinner-border spinner-border-sm me-1"></span> กำลังโหลด...</div>
+                      } @else if (historyError()) {
+                        <div class="small text-danger">{{ historyError() }}</div>
+                      } @else {
+                        <ul class="list-unstyled small mb-0 pos-card-info__history">
+                          @for (h of history(); track h.id) {
+                            <li class="mb-2">
+                              <div>{{ settleLabel(h.oldSettleMode) }} → <span class="fw-semibold">{{ settleLabel(h.newSettleMode) }}</span></div>
+                              <div class="text-muted">
+                                {{ h.changedAt | date: "dd/MM/yyyy HH:mm" }} · {{ h.emplName || h.emplCode }}
+                              </div>
+                            </li>
+                          } @empty {
+                            <li class="text-muted">ยังไม่เคยแก้ไขผ่านหน้านี้</li>
+                          }
+                        </ul>
+                      }
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            }
+          } @empty {
+            <tr>
+              <td colspan="8" class="text-center text-muted py-4">
+                @if (loading()) {
+                  <span class="spinner-border spinner-border-sm me-2"></span> กำลังโหลด...
+                } @else {
+                  ไม่พบรายการ
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>

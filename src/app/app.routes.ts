@@ -12,6 +12,7 @@ import { QUOTA_ITEM_ROUTES } from './routes/quota-item.route';
 import { CRM_PROMOTION_ROUTE } from './routes/crm-promotion.route';
 import { BRANCH_PHARMACIST_ROUTES } from './branch-pharmacist/branch-pharmacist.route';
 import { POS_TERMINAL_ROUTES } from './pos-terminal/pos-terminal.route';
+import { POS_CARD_INFO_ROUTES } from './pos-card-info/pos-card-info.route';
 
 export const routes: Routes = [
     // Brochure & Marketing
@@ -42,6 +43,9 @@ export const routes: Routes = [
 
     // POS till confirmation for IT (linked from HUG Inhouse)
     ...POS_TERMINAL_ROUTES,
+
+    // POS tender settle modes (CardInfo.settleMode), same hand-over
+    ...POS_CARD_INFO_ROUTES,
 
     // Fallback routes
     {
