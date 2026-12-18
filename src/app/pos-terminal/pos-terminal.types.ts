@@ -60,10 +60,24 @@ export type TPosTerminalConfirmRequest = {
   emplCode: string
 }
 
+/**
+ * Body of `POST /pos-terminal/reject`. Closes the till's open UNCONFIRMED row; the till then shows its
+ * registration step again and the branch can send a corrected request.
+ */
+export type TPosTerminalRejectRequest = {
+  id: number
+  reason: string
+  emplCode: string
+}
+
+export type TPosTerminalRejected = { id: number; rejectedAt: string; rejectedBy: string }
+
 export const BRANCH_CODE_MAX_LENGTH = 3
 export const POS_NUMBER_MAX_LENGTH = 20
 export const DECLARATION_REF_MAX_LENGTH = 100
 export const NOTE_MAX_LENGTH = 200
+/** The API stores `Rejected: <reason>` in the 200-character note. */
+export const REJECT_REASON_MAX_LENGTH = 180
 
 /** DrugFront RegisterInfo.regiStat value for an approved registration. */
 export const DRUGFRONT_APPROVED = '2'
