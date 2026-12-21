@@ -60,4 +60,39 @@ describe('PoEmailApiService', () => {
     expect(err.status).toBe(502)
     expect(apiErrorMessage(err)).toBeNull()
   })
+  describe('arrival memo', () => {
+    const booking = `${base}/HU/PO%2026%2F001/booking`
+
+    it('reads the booking of a PO from an encoded path', () => {
+      svc.getBooking('HU', 'PO 26/001').subscribe()
+      const req = http.expectOne(booking)
+      expect(req.request.method).toBe('GET')
+      req.flush({})
+    })
+
+    it('reads availability with the date as a query parameter', () => {
+      svc.getAvailability('HU', 'PO 26/001', '2026-12-24').subscribe()
+      const req = http.expectOne(r => r.url === `${booking}/availability`)
+      expect(req.request.method).toBe('GET')
+      expect(req.request.params.get('date')).toBe('2026-12-24')
+      req.flush([])
+    })
+
+    it('posts the booking body as given', () => {
+      const body = { visitDate: null, windowId: null, billCount: 1, extraOrders: null, note: null, createdBy: '4065' }
+      svc.book('HU', 'PO 26/001', body).subscribe()
+      const req = http.expectOne(booking)
+      expect(req.request.method).toBe('POST')
+      expect(req.request.body).toEqual(body)
+      req.flush({}, { status: 201, statusText: 'Created' })
+    })
+
+    it('posts the cancel to /cancel with who cancelled', () => {
+      svc.cancelBooking('HU', 'PO 26/001', { cancelledBy: '4065' }).subscribe()
+      const req = http.expectOne(`${booking}/cancel`)
+      expect(req.request.method).toBe('POST')
+      expect(req.request.body).toEqual({ cancelledBy: '4065' })
+      req.flush(null, { status: 204, statusText: 'No Content' })
+    })
+  })
 })
