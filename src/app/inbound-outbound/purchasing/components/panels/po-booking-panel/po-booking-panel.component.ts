@@ -1,0 +1,230 @@
+import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { OtherIncomeEmplAuthService } from '../../../../../other-income/shared/services/other-income-empl-auth.service';
+import { apiErrorMessage, classifyBills, parseBillCount, SIZE_LABEL } from '../../../../shared/libs/receiving.util';
+import {
+  buildBookReq,
+  BOOK_FAILED_TEXT,
+  cancelBlockedText,
+  CANCEL_FAILED_TEXT,
+  canCancel,
+  defaultVisitDate,
+  fallbackNotice,
+  isPoClosed,
+  LOAD_BOOKING_FAILED_TEXT,
+  noWindowHint,
+  NO_EMPLOYEE_TEXT,
+  NO_WINDOW_LABEL,
+  panelForInfo,
+  PO_NOT_FOUND_TEXT,
+  VISIT_STATUS_LABEL,
+} from '../../../../shared/libs/po-booking.util';
+import { isWindowFull, MAX_EXTRA_ORDERS, orderRefLabel, thaiDateLabel } from '../../../../shared/libs/supplier-booking.util';
+import { TPoBookingInfo, TPoBookingPanel, TPoRef } from '../../../../shared/types/po-booking.type';
+import { TCompType } from '../../../../shared/types/receiving.type';
+import { TExtraOrderRow, TSupplierAvailability } from '../../../../shared/types/supplier.type';
+import { PoEmailApiService } from '../../../services/po-email-api.service';
+
+/**
+ * Arrival memo of one PO, opened under its row on the PO list: book a receiving window for it, see the
+ * booking, or cancel it. One discriminated `panel` signal says which of loading / error / form / saving /
+ * booked is on screen; the typed form fields sit beside it so a refusal leaves the form filled.
+ * `bookedChange` tells the list whether the PO now has an active booking, so its row flips without a reload.
+ */
+@Component({
+  selector: 'app-po-booking-panel',
+  imports: [NgTemplateOutlet],
+  templateUrl: './po-booking-panel.component.html',
+  styleUrl: './po-booking-panel.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
+})
+export class PoBookingPanelComponent implements OnInit {
+  private readonly api = inject(PoEmailApiService)
+  private readonly auth = inject(OtherIncomeEmplAuthService)
+
+  readonly po = input.required<TPoRef>()
+  readonly bookedChange = output<boolean>()
+  readonly closed = output<void>()
+
+  readonly maxExtraOrders = MAX_EXTRA_ORDERS
+  readonly compTypes: TCompType[] = ['HU', 'DN']
+  readonly noWindowLabel = NO_WINDOW_LABEL
+  readonly sizeLabel = SIZE_LABEL
+  readonly statusLabel = VISIT_STATUS_LABEL
+  readonly dateLabel = thaiDateLabel
+  readonly refLabel = orderRefLabel
+  readonly canCancel = canCancel
+  readonly cancelBlockedText = cancelBlockedText
+  readonly isPoClosed = isPoClosed
+  readonly fallbackNotice = fallbackNotice
+
+  readonly panel = signal<TPoBookingPanel>({ kind: 'loading', ref: { compType: 'HU', orderNumb: '' } })
+
+  readonly date = signal('')
+  readonly windowId = signal<number | null>(null)
+  readonly billCount = signal('1')
+  readonly extraRows = signal<TExtraOrderRow[]>([])
+  readonly note = signal('')
+
+  private nextRowId = 1
+
+  private readonly formView = computed(() => {
+    const p = this.panel()
+    return p.kind === 'form' || p.kind === 'saving' ? p : null
+  })
+
+  /** Real windows joined with the free units of the chosen date; a full or unknown window is not selectable. */
+  readonly choices = computed(() => {
+    const f = this.formView()
+    if (!f) return []
+    const rows = f.availability.kind === 'ready' ? f.availability.rows : []
+    const byId = new Map(rows.map(a => [a.windowId, a]))
+    return f.info.windows.map(w => {
+      const a = byId.get(w.id)
+      return { id: w.id, label: w.label, remaining: a?.remainingUnits ?? 0, full: isWindowFull(a) }
+    })
+  })
+
+  readonly sizePreview = computed(() => {
+    const f = this.formView()
+    const n = parseBillCount(this.billCount())
+    return f && n !== null ? SIZE_LABEL[classifyBills(n, f.info)] : null
+  })
+
+  readonly hint = computed(() => {
+    const f = this.formView()
+    return f && this.windowId() === null ? noWindowHint(this.date(), f.info.fallbackTries) : null
+  })
+
+  ngOnInit() {
+    this.load()
+  }
+
+  load() {
+    const ref = this.po()
+    this.panel.set({ kind: 'loading', ref })
+    this.api.getBooking(ref.compType, ref.orderNumb).subscribe({
+      next: info => this.enter(info),
+      error: (err: HttpErrorResponse) => this.panel.set({
+        kind: 'error',
+        ref,
+        message: err.status === 404 ? PO_NOT_FOUND_TEXT : apiErrorMessage(err) ?? LOAD_BOOKING_FAILED_TEXT,
+      }),
+    })
+  }
+
+  private enter(info: TPoBookingInfo) {
+    const next = panelForInfo(info)
+    this.panel.set(next)
+    this.bookedChange.emit(next.kind === 'booked')
+    if (next.kind === 'form') {
+      this.windowId.set(null)
+      this.billCount.set('1')
+      this.extraRows.set([])
+      this.note.set('')
+      this.setDate(defaultVisitDate(info))
+    }
+  }
+
+  onDateInput(value: string) {
+    this.setDate(value)
+  }
+
+  private setDate(date: string) {
+    this.date.set(date)
+    this.windowId.set(null)
+    this.setAvailability({ kind: 'loading' })
+    if (!date) return
+    const ref = this.po()
+    this.api.getAvailability(ref.compType, ref.orderNumb, date).subscribe({
+      next: rows => { if (this.date() === date) this.setAvailability({ kind: 'ready', rows }) },
+      error: () => { if (this.date() === date) this.setAvailability({ kind: 'failed' }) },
+    })
+  }
+
+  private setAvailability(availability: { kind: 'loading' } | { kind: 'ready', rows: TSupplierAvailability[] } | { kind: 'failed' }) {
+    this.panel.update(p => p.kind === 'form' || p.kind === 'saving' ? { ...p, availability } : p)
+  }
+
+  /** `null` is "no window": the first option, and the default. */
+  pickWindow(id: number | null) {
+    if (id === null) return this.windowId.set(null)
+    const c = this.choices().find(x => x.id === id)
+    if (c && !c.full) this.windowId.set(id)
+  }
+
+  addExtra() {
+    if (this.extraRows().length >= MAX_EXTRA_ORDERS) return
+    this.extraRows.update(rows => [...rows, { id: this.nextRowId++, compType: 'HU', orderNumb: '' }])
+  }
+
+  removeExtra(id: number) {
+    this.extraRows.update(rows => rows.filter(r => r.id !== id))
+  }
+
+  patchExtra(id: number, patch: Partial<Pick<TExtraOrderRow, 'compType' | 'orderNumb'>>) {
+    this.extraRows.update(rows => rows.map(r => r.id === id ? { ...r, ...patch } : r))
+  }
+
+  submit() {
+    const p = this.panel()
+    if (p.kind !== 'form') return
+    const built = buildBookReq({
+      date: this.date(),
+      windowId: this.windowId(),
+      billCount: this.billCount(),
+      extraRows: this.extraRows(),
+      note: this.note(),
+    }, p.info, this.auth.employee()?.emplCode ?? null)
+    if (!built.ok) return this.panel.set({ ...p, error: built.message })
+
+    this.panel.set({ kind: 'saving', info: p.info, availability: p.availability })
+    this.api.book(p.info.compType, p.info.orderNumb, built.req).subscribe({
+      next: res => {
+        this.panel.set({
+          kind: 'booked', info: p.info, booking: res.booking, fallbackUsed: res.fallbackUsed, cancel: 'idle', cancelError: null,
+        })
+        this.bookedChange.emit(true)
+      },
+      error: (err: HttpErrorResponse) => {
+        this.panel.set({ kind: 'form', info: p.info, availability: p.availability, error: apiErrorMessage(err) ?? BOOK_FAILED_TEXT })
+        if (err.status === 409) {
+          this.windowId.set(null)
+          this.setDate(this.date())
+        }
+      },
+    })
+  }
+
+  /** Two clicks, no modal: the first arms the button, the second sends. */
+  cancel() {
+    const p = this.panel()
+    if (p.kind !== 'booked' || p.cancel === 'sending' || !canCancel(p.booking.status)) return
+    if (p.cancel === 'idle') return this.panel.set({ ...p, cancel: 'armed', cancelError: null })
+    const cancelledBy = this.auth.employee()?.emplCode
+    if (!cancelledBy) return this.panel.set({ ...p, cancel: 'idle', cancelError: NO_EMPLOYEE_TEXT })
+    this.panel.set({ ...p, cancel: 'sending', cancelError: null })
+    this.api.cancelBooking(p.info.compType, p.info.orderNumb, { cancelledBy })
+      .subscribe({
+        next: () => this.load(),
+        error: (err: HttpErrorResponse) => {
+          this.panel.set({ ...p, cancel: 'idle', cancelError: apiErrorMessage(err) ?? CANCEL_FAILED_TEXT })
+          // 409: the truck checked in meanwhile, so what the screen showed is stale.
+          if (err.status === 409 || err.status === 404) this.reloadKeepingError(p, apiErrorMessage(err) ?? CANCEL_FAILED_TEXT)
+        },
+      })
+  }
+
+  private reloadKeepingError(p: Extract<TPoBookingPanel, { kind: 'booked' }>, message: string) {
+    const ref = this.po()
+    this.api.getBooking(ref.compType, ref.orderNumb).subscribe({
+      next: info => {
+        const next = panelForInfo(info)
+        this.panel.set(next.kind === 'booked' ? { ...next, cancelError: message } : next)
+        this.bookedChange.emit(next.kind === 'booked')
+      },
+      error: () => this.panel.set({ ...p, cancel: 'idle', cancelError: message }),
+    })
+  }
+}

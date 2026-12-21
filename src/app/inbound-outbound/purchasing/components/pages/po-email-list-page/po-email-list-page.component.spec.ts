@@ -76,10 +76,12 @@ describe('PoEmailListPageComponent', () => {
     expect(text(rows()[1])).toContain('รับบางส่วน')
     expect(text(rows()[1])).toContain('ไม่ได้บันทึก (DN)')
     expect(text(el().querySelector('[data-test="count"]')!)).toBe('2 รายการ')
-    // No send button yet: the only row action is the PO document.
+    // No send button yet: the row actions are the PO document and the arrival memo.
     const buttons = Array.from(el().querySelectorAll('table button'))
-    expect(buttons.length).toBe(2)
-    expect(buttons.every(b => b.matches('[data-test="open-document"]'))).toBeTrue()
+    expect(buttons.length).toBe(4)
+    expect(buttons.every(b => b.matches('[data-test="open-document"], [data-test="open-booking"]'))).toBeTrue()
+    expect(text(rows()[0].querySelector('[data-test="open-booking"]')!)).toBe('จองคิว')
+    expect(text(rows()[1].querySelector('[data-test="open-booking"]')!)).toBe('ดูการจอง')
   })
 
   it('sends the default filter to the API when the URL has none', async () => {

@@ -33,6 +33,7 @@
   } @else if (v.kind === 'error') {
     <div class="alert alert-danger" data-test="error">{{ v.message }}</div>
   } @else {
+    <div class="table-responsive">
     <table class="table table-bordered table-sm po-emails__table">
       <thead>
         <tr>
@@ -79,7 +80,22 @@
               }
             </td>
             <td>{{ sentLabel(row.emailSent) }}</td>
-            <td>{{ row.booked ? 'จองแล้ว' : '-' }}</td>
+            <td data-cell="booking">
+              <button type="button" class="btn btn-sm text-nowrap" data-test="open-booking"
+                [class.btn-outline-success]="row.booked" [class.btn-outline-secondary]="!row.booked"
+                [attr.aria-expanded]="bookingKey() === poKeyOf(row)"
+                [attr.aria-label]="(row.booked ? 'ดูการจอง ' : 'จองคิว ') + row.compType + ' ' + row.orderNumb"
+                (click)="toggleBooking(row)">
+                @if (row.booked) {
+                  <i class="bi bi-calendar-check me-1" aria-hidden="true"></i>ดูการจอง
+                } @else {
+                  <i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>จองคิว
+                }
+              </button>
+              @if (row.booked) {
+                <div class="small text-success" data-test="booked-flag">จองแล้ว</div>
+              }
+            </td>
             <td data-cell="document">
               <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" data-test="open-document"
                 [disabled]="isOpeningDocument(row)" (click)="openDocument(row)">
@@ -96,6 +112,13 @@
               }
             </td>
           </tr>
+          @if (bookingKey() === poKeyOf(row)) {
+            <tr data-row="booking-panel">
+              <td colspan="11" class="p-0">
+                <app-po-booking-panel [po]="row" (bookedChange)="setBooked(row, $event)" (closed)="bookingKey.set(null)" />
+              </td>
+            </tr>
+          }
         } @empty {
           <tr>
             <td colspan="11" class="text-center text-muted py-3">ไม่พบข้อมูล</td>
@@ -103,6 +126,7 @@
         }
       </tbody>
     </table>
+    </div>
     <div class="text-end text-muted small" data-test="count">{{ v.rows.length | number }} รายการ</div>
   }
 </section>

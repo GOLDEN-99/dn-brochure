@@ -1,0 +1,242 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { environment } from '../../../../../../environments/environment';
+import { OtherIncomeEmplAuthService } from '../../../../../other-income/shared/services/other-income-empl-auth.service';
+import { TPoBookingInfo } from '../../../../shared/types/po-booking.type';
+import { TPoEmailRow } from '../../../../shared/types/po-email.type';
+import { TSupplierCurrentBooking } from '../../../../shared/types/supplier.type';
+import { DocumentTabService } from '../../../services/document-tab.service';
+import { PoEmailListPageComponent } from './po-email-list-page.component';
+
+const BASE = `${environment.oi}/inbound-outbound/po-emails`
+const BOOKING = `${BASE}/HU/PO2600001/booking`
+const PAGE = '/inbound-outbound/purchasing/po-emails'
+
+const row = (over: Partial<TPoEmailRow> = {}): TPoEmailRow => ({
+  compType: 'HU', orderNumb: 'PO2600001', orderDate: '2026-12-01', compCode: 'S01', compName: 'ซัพ หนึ่ง',
+  recipients: ['a@x.com'], badRecipients: [], orderStat: '1', approval: 'ready', allTotal: 10, emailSent: false, booked: false,
+  ...over,
+})
+
+const current = (over: Partial<TSupplierCurrentBooking> = {}): TSupplierCurrentBooking => ({
+  visitId: 7, visitDate: '2026-12-22', windowId: 2, windowLabel: '13:00-17:00', status: 'BOOKED', billCount: 3, sizeClass: 'S',
+  orders: [{ compType: 'HU', orderNumb: 'PO2600001' }],
+  ...over,
+})
+
+const info = (over: Partial<TPoBookingInfo> = {}): TPoBookingInfo => ({
+  supplierName: 'ซัพ หนึ่ง', compType: 'HU', orderNumb: 'PO2600001', orderDate: '2026-12-01', poOpen: true,
+  warehouseCode: 'BMS', warehouseName: 'คลังสินค้าบางนา', sizeMMinBills: 6, sizeLMinBills: 16,
+  bookableFrom: '2026-12-21', bookableTo: '2027-02-19',
+  windows: [
+    { id: 1, label: '08:00-12:00', startMinute: 480, endMinute: 720 },
+    { id: 2, label: '13:00-17:00', startMinute: 780, endMinute: 1020 },
+  ],
+  currentBooking: null, fallbackDaysAhead: 1, fallbackTries: 3,
+  ...over,
+})
+
+const availability = [
+  { windowId: 1, label: '08:00-12:00', capacityUnits: 10, usedUnits: 10, remainingUnits: 0 },
+  { windowId: 2, label: '13:00-17:00', capacityUnits: 10, usedUnits: 4, remainingUnits: 6 },
+]
+
+describe('PoEmailListPageComponent arrival memo', () => {
+  let http: HttpTestingController
+  let harness: RouterTestingHarness
+
+  const el = () => harness.routeNativeElement as HTMLElement
+  const q = <T extends Element = HTMLElement>(sel: string) => el().querySelector<T>(sel)
+  const text = (sel: string) => q(sel)?.textContent?.replace(/\s+/g, ' ').trim() ?? null
+  const settle = async () => { await harness.fixture.whenStable(); harness.detectChanges() }
+  const click = async (sel: string) => { q(sel)!.click(); await settle() }
+  const type = async (sel: string, value: string) => {
+    const input = q<HTMLInputElement>(sel)!
+    input.value = value
+    input.dispatchEvent(new Event('input'))
+    input.dispatchEvent(new Event('change'))
+    await settle()
+  }
+  const flush = async (req: TestRequest, body: any, opts?: { status: number, statusText: string }) => {
+    req.flush(body, opts)
+    await settle()
+  }
+
+  const openList = async (rows: TPoEmailRow[]) => {
+    harness = await RouterTestingHarness.create()
+    await harness.navigateByUrl(PAGE, PoEmailListPageComponent)
+    http.expectOne(r => r.url === BASE).flush(rows)
+    await settle()
+  }
+
+  /** Opens the list with one row, clicks its booking button, answers GET booking and GET availability. */
+  const openPanel = async (rows: TPoEmailRow[], bookingInfo: TPoBookingInfo) => {
+    await openList(rows)
+    await click('[data-test="open-booking"]')
+    await flush(http.expectOne(BOOKING), bookingInfo)
+    if (!bookingInfo.currentBooking) {
+      await flush(http.expectOne(r => r.url === `${BOOKING}/availability`), availability)
+    }
+  }
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: OtherIncomeEmplAuthService, useValue: { employee: signal({ emplCode: '4065', emplName: 'ผู้ทดสอบ' }) } },
+        { provide: DocumentTabService, useValue: jasmine.createSpyObj('DocumentTabService', ['open']) },
+        provideRouter([{ path: 'inbound-outbound/purchasing/po-emails', component: PoEmailListPageComponent }]),
+      ],
+    })
+    http = TestBed.inject(HttpTestingController)
+  })
+  afterEach(() => http.verify())
+
+  it('opens the panel for the row with the header and the no-window option chosen first', async () => {
+    await openPanel([row()], info())
+
+    expect(text('[data-test="booking-supplier"]')).toBe('ซัพ หนึ่ง')
+    expect(text('[data-test="booking-panel"]')).toContain('PO2600001')
+    expect(text('[data-test="booking-panel"]')).toContain('คลังสินค้าบางนา')
+    const none = q('[data-test="window-none"]')!
+    expect(none.textContent).toContain('ไม่ระบุช่วงเวลา (ระบบจองช่วงสุดท้ายของวัน)')
+    expect(none.getAttribute('aria-pressed')).toBe('true')
+    // default date = bookableFrom + fallbackDaysAhead, hint says which day and that a full day moves on
+    expect(q<HTMLInputElement>('[data-test="booking-date"]')!.value).toBe('2026-12-22')
+    expect(text('[data-test="window-hint"]')).toContain('22/12/2569')
+    expect(text('[data-test="window-hint"]')).toContain('เลื่อนไปวันถัดไป')
+    // a full window is not selectable, a free one shows its units
+    expect(q<HTMLButtonElement>('[data-test="window-1"]')!.disabled).toBeTrue()
+    expect(text('[data-test="window-2"]')).toContain('ว่าง 6')
+  })
+
+  it('submits no window and the staff code, shows what the system chose, and flips the row to booked', async () => {
+    await openPanel([row()], info())
+
+    await click('[data-test="booking-submit"]')
+    const post = http.expectOne(BOOKING)
+    expect(post.request.method).toBe('POST')
+    expect(post.request.body).toEqual({
+      visitDate: null, windowId: null, billCount: 1, extraOrders: null, note: null, createdBy: '4065',
+    })
+    await flush(post, { booking: current({ visitDate: '2026-12-23', windowLabel: '13:00-17:00' }), fallbackUsed: true }, { status: 201, statusText: 'Created' })
+
+    expect(text('[data-test="fallback-notice"]')).toContain('ระบบเลือกช่วงเวลาให้')
+    expect(text('[data-test="fallback-notice"]')).toContain('23/12/2569')
+    expect(text('[data-test="booked-window"]')).toBe('13:00-17:00')
+    expect(text('[data-cell="booking"]')).toContain('จองแล้ว')
+    expect(text('[data-test="open-booking"]')).toBe('ดูการจอง')
+  })
+
+  it('sends the chosen window, date, bill count, extra POs and note', async () => {
+    await openPanel([row()], info())
+
+    await click('[data-test="window-2"]')
+    expect(q('[data-test="window-hint"]')).toBeNull()
+    await type('[data-test="booking-bills"]', '8')
+    expect(text('[data-test="size-preview"]')).toContain('กลาง')
+    await click('[data-test="extra-add"]')
+    await type('[data-test="extra-numb-0"]', 'PO77')
+    await type('[data-test="booking-note"]', 'โทรก่อน')
+    await click('[data-test="booking-submit"]')
+
+    const post = http.expectOne(BOOKING)
+    expect(post.request.body).toEqual({
+      visitDate: '2026-12-22', windowId: 2, billCount: 8, extraOrders: [{ compType: 'HU', orderNumb: 'PO77' }],
+      note: 'โทรก่อน', createdBy: '4065',
+    })
+    await flush(post, { booking: current(), fallbackUsed: false }, { status: 201, statusText: 'Created' })
+    expect(q('[data-test="fallback-notice"]')).toBeNull()
+    expect(text('[data-test="booking-booked"]')).toContain('จองคิวเรียบร้อยแล้ว')
+  })
+
+  it('shows the server message on a 409 and keeps the form filled', async () => {
+    await openPanel([row()], info())
+
+    await type('[data-test="booking-bills"]', '5')
+    await type('[data-test="booking-note"]', 'โน้ต')
+    await click('[data-test="booking-submit"]')
+    await flush(http.expectOne(BOOKING), { error: 'ช่วงเวลานี้เต็มแล้ว' }, { status: 409, statusText: 'Conflict' })
+    // a 409 means the screen was stale: availability is read again
+    await flush(http.expectOne(r => r.url === `${BOOKING}/availability`), availability)
+
+    expect(text('[data-test="booking-error"]')).toBe('ช่วงเวลานี้เต็มแล้ว')
+    expect(q<HTMLInputElement>('[data-test="booking-bills"]')!.value).toBe('5')
+    expect(q<HTMLTextAreaElement>('[data-test="booking-note"]')!.value).toBe('โน้ต')
+    expect(text('[data-test="open-booking"]')).toBe('จองคิว')
+  })
+
+  it('does not post when the bill count is not a number', async () => {
+    await openPanel([row()], info())
+
+    await type('[data-test="booking-bills"]', 'abc')
+    await click('[data-test="booking-submit"]')
+
+    http.expectNone(BOOKING)
+    expect(text('[data-test="booking-error"]')).toContain('จำนวนบิล')
+  })
+
+  it('shows an active booking and cancels it in two clicks, then offers the form again', async () => {
+    await openPanel([row({ booked: true })], info({ currentBooking: current() }))
+
+    expect(text('[data-test="open-booking"]')).toBe('ดูการจอง')
+    expect(text('[data-test="booked-date"]')).toBe('22/12/2569')
+    expect(text('[data-test="booked-status"]')).toBe('จองแล้ว')
+    expect(text('[data-test="booked-orders"]')).toContain('HU PO2600001')
+
+    await click('[data-test="booking-cancel"]')
+    http.expectNone(`${BOOKING}/cancel`)
+    expect(text('[data-test="booking-cancel"]')).toBe('กดอีกครั้งเพื่อยืนยันการยกเลิก')
+
+    await click('[data-test="booking-cancel"]')
+    const cancel = http.expectOne(`${BOOKING}/cancel`)
+    expect(cancel.request.body).toEqual({ cancelledBy: '4065' })
+    await flush(cancel, null, { status: 204, statusText: 'No Content' })
+    await flush(http.expectOne(BOOKING), info())
+    await flush(http.expectOne(r => r.url === `${BOOKING}/availability`), availability)
+
+    expect(q('[data-test="booking-submit"]')).not.toBeNull()
+    expect(text('[data-test="open-booking"]')).toBe('จองคิว')
+  })
+
+  it('disables cancel with the reason when the truck is no longer BOOKED', async () => {
+    await openPanel([row({ booked: true })], info({ currentBooking: current({ status: 'UNLOADING' }) }))
+
+    expect(q<HTMLButtonElement>('[data-test="booking-cancel"]')!.disabled).toBeTrue()
+    expect(text('[data-test="cancel-blocked"]')).toContain('กำลังลงสินค้า')
+  })
+
+  it('shows the cancel refusal text and keeps the booking on screen', async () => {
+    await openPanel([row({ booked: true })], info({ currentBooking: current() }))
+
+    await click('[data-test="booking-cancel"]')
+    await click('[data-test="booking-cancel"]')
+    await flush(http.expectOne(`${BOOKING}/cancel`), { error: 'รถมาถึงแล้ว ยกเลิกไม่ได้' }, { status: 409, statusText: 'Conflict' })
+    await flush(http.expectOne(BOOKING), info({ currentBooking: current({ status: 'WAITING' }) }))
+
+    expect(text('[data-test="cancel-error"]')).toBe('รถมาถึงแล้ว ยกเลิกไม่ได้')
+    expect(text('[data-test="booked-status"]')).toContain('รอเรียก')
+  })
+
+  it('shows the not-found text when the PO has no booking info', async () => {
+    await openList([row()])
+    await click('[data-test="open-booking"]')
+    await flush(http.expectOne(BOOKING), { error: 'ไม่พบใบสั่งซื้อ' }, { status: 404, statusText: 'Not Found' })
+
+    expect(text('[data-test="booking-load-error"]')).toContain('ไม่พบใบสั่งซื้อ')
+  })
+
+  it('closes the panel with its button and gives every button an accessible name', async () => {
+    await openPanel([row()], info())
+
+    const nameless = Array.from(el().querySelectorAll('table button, [data-test="booking-panel"] button')).filter(b => !(b.textContent?.trim() || b.getAttribute('aria-label')))
+    expect(nameless.length).toBe(0)
+    await click('[data-test="booking-close"]')
+    expect(q('[data-test="booking-panel"]')).toBeNull()
+  })
+})
