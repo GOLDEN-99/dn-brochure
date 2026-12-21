@@ -24,6 +24,7 @@ import {
 import { TPoEmailFilter, TPoEmailRow, TPoEmailState, TPoEmailView } from '../../../../shared/types/po-email.type';
 import { DocumentTabService } from '../../../services/document-tab.service';
 import { PoEmailApiService } from '../../../services/po-email-api.service';
+import { PoBookingPanelComponent } from '../../panels/po-booking-panel/po-booking-panel.component';
 
 const LOAD_FAILED = 'โหลดรายการใบสั่งซื้อไม่สำเร็จ'
 const DOCUMENT_FAILED = 'เปิดใบสั่งซื้อไม่สำเร็จ'
@@ -38,7 +39,7 @@ const poKey = (row: Pick<TPoEmailRow, 'compType' | 'orderNumb'>) => `${row.compT
  */
 @Component({
   selector: 'app-po-email-list-page',
-  imports: [DatePipe, DecimalPipe, FormsModule, DatePickerComponent],
+  imports: [DatePipe, DecimalPipe, FormsModule, DatePickerComponent, PoBookingPanelComponent],
   templateUrl: './po-email-list-page.component.html',
   styleUrl: './po-email-list-page.component.scss',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -63,6 +64,9 @@ export class PoEmailListPageComponent {
   /** Rows whose PO document is being fetched (`compType:orderNumb`): their button is disabled. */
   readonly openingDocuments = signal<ReadonlySet<string>>(new Set())
 
+  /** The row whose arrival-memo panel is open (`compType:orderNumb`); one at a time. */
+  readonly bookingKey = signal<string | null>(null)
+
   private readonly queryParamMap = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   })
@@ -84,6 +88,21 @@ export class PoEmailListPageComponent {
   setTo(date: NgbDateStruct) { this.update({ to: ngbDateToIso(date) }) }
   setCompCode(value: string) { this.update({ compCode: value }) }
   setState(value: TPoEmailState) { this.update({ state: value }) }
+
+  poKeyOf = poKey
+
+  /** The same button closes the panel it opened; another row's button moves the panel there. */
+  toggleBooking(row: TPoEmailRow) {
+    const key = poKey(row)
+    this.bookingKey.update(open => open === key ? null : key)
+  }
+
+  /** The panel found out whether the PO has an active booking: flip its row without reloading the list. */
+  setBooked(row: TPoEmailRow, booked: boolean) {
+    this.view.update(v => v.kind === 'loaded'
+      ? { ...v, rows: v.rows.map(r => poKey(r) === poKey(row) ? { ...r, booked } : r) }
+      : v)
+  }
 
   isOpeningDocument(row: TPoEmailRow): boolean {
     return this.openingDocuments().has(poKey(row))
@@ -125,6 +144,7 @@ export class PoEmailListPageComponent {
   /** Shows the spinner first, then the rows, or the API's own `{ error }` text when it refused the filter. */
   private load(filter: TPoEmailFilter): Observable<TPoEmailView> {
     this.view.set({ kind: 'loading' })
+    this.bookingKey.set(null)
     return this.api.list(filterToApiParams(filter)).pipe(
       map((rows): TPoEmailView => ({ kind: 'loaded', rows })),
       catchError(err => of<TPoEmailView>({ kind: 'error', message: apiErrorMessage(err) ?? LOAD_FAILED })),

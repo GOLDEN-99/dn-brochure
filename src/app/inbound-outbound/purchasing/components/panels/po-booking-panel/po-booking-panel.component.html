@@ -1,0 +1,179 @@
+<section class="po-booking card card-body gap-3 my-2" data-test="booking-panel" aria-label="จองคิวรับสินค้า">
+  @let p = panel();
+
+  <div class="d-flex justify-content-between align-items-start gap-2">
+    <div>
+      @switch (p.kind) {
+        @case ('form') { <ng-container *ngTemplateOutlet="head; context: { info: p.info }" /> }
+        @case ('saving') { <ng-container *ngTemplateOutlet="head; context: { info: p.info }" /> }
+        @case ('booked') { <ng-container *ngTemplateOutlet="head; context: { info: p.info }" /> }
+        @default {
+          <div class="fw-semibold">{{ po().compType }} {{ po().orderNumb }}</div>
+        }
+      }
+    </div>
+    <button type="button" class="btn-close" aria-label="ปิดแผงจองคิว" data-test="booking-close"
+      (click)="closed.emit()"></button>
+  </div>
+
+  @if (p.kind === 'loading') {
+    <p class="text-muted mb-0" data-test="booking-loading">กำลังโหลด...</p>
+  }
+
+  @if (p.kind === 'error') {
+    <div class="alert alert-danger mb-0" role="alert" data-test="booking-load-error">
+      <p class="mb-2">{{ p.message }}</p>
+      <button type="button" class="btn btn-sm btn-outline-danger" (click)="load()">ลองอีกครั้ง</button>
+    </div>
+  }
+
+  @if (p.kind === 'form' || p.kind === 'saving') {
+    @let saving = p.kind === 'saving';
+    @if (isPoClosed(p.info)) {
+      <div class="alert alert-info mb-0" role="alert" data-test="booking-closed-po">
+        ใบสั่งซื้อนี้ปิดแล้ว จึงไม่สามารถจองคิวได้
+      </div>
+    } @else {
+      <form class="d-grid gap-3" (submit)="$event.preventDefault(); submit()" novalidate>
+        <div>
+          <label class="form-label" [for]="'booking-date-' + p.info.orderNumb">วันที่นำสินค้ามาส่ง</label>
+          <input [id]="'booking-date-' + p.info.orderNumb" type="date" class="form-control" data-test="booking-date"
+            [min]="p.info.bookableFrom" [max]="p.info.bookableTo" [value]="date()" [disabled]="saving"
+            (change)="onDateInput($any($event.target).value)">
+          <div class="form-text">จองได้ตั้งแต่ {{ dateLabel(p.info.bookableFrom) }} ถึง {{ dateLabel(p.info.bookableTo) }}</div>
+        </div>
+
+        <fieldset [disabled]="saving">
+          <legend class="form-label fs-6">ช่วงเวลาที่รถจะมาถึง</legend>
+          <div class="d-grid gap-2">
+            <button type="button" class="btn text-start po-booking__window" data-test="window-none"
+              [class.btn-primary]="windowId() === null" [class.btn-outline-primary]="windowId() !== null"
+              [attr.aria-pressed]="windowId() === null" (click)="pickWindow(null)">
+              {{ noWindowLabel }}
+            </button>
+            @if (!date()) {
+              <p class="text-muted mb-0">เลือกวันที่ก่อน จึงจะเลือกช่วงเวลาได้</p>
+            } @else if (p.availability.kind === 'loading') {
+              <p class="text-muted mb-0" data-test="availability-loading">กำลังตรวจสอบช่วงเวลาว่าง...</p>
+            } @else if (p.availability.kind === 'failed') {
+              <p class="text-danger mb-0" data-test="availability-error">โหลดช่วงเวลาไม่สำเร็จ เลือกวันที่อีกครั้ง หรือใช้ "ไม่ระบุช่วงเวลา"</p>
+            } @else {
+              @for (c of choices(); track c.id) {
+                <button type="button" class="btn text-start po-booking__window"
+                  [class.btn-primary]="windowId() === c.id" [class.btn-outline-primary]="windowId() !== c.id"
+                  [disabled]="c.full" [attr.aria-pressed]="windowId() === c.id"
+                  [attr.data-test]="'window-' + c.id" (click)="pickWindow(c.id)">
+                  <span>{{ c.label }}</span>
+                  <small class="d-block">{{ c.full ? 'เต็มแล้ว' : 'ว่าง ' + c.remaining }}</small>
+                </button>
+              }
+            }
+          </div>
+          @if (hint(); as h) {
+            <div class="form-text" data-test="window-hint">{{ h }}</div>
+          }
+        </fieldset>
+
+        <div>
+          <label class="form-label" [for]="'booking-bills-' + p.info.orderNumb">จำนวนบิลบนรถคันนี้</label>
+          <input [id]="'booking-bills-' + p.info.orderNumb" type="number" min="1" max="200" inputmode="numeric"
+            class="form-control" data-test="booking-bills" [value]="billCount()" [disabled]="saving"
+            (input)="billCount.set($any($event.target).value)">
+          <div class="form-text">
+            เป็นการประมาณการเท่านั้น
+            @if (sizePreview(); as size) {
+              <span data-test="size-preview"> · ขนาดงาน: <strong>{{ size }}</strong></span>
+            }
+          </div>
+        </div>
+
+        <fieldset [disabled]="saving">
+          <legend class="form-label fs-6">ใบสั่งซื้ออื่นบนรถคันเดียวกัน (ถ้ามี)</legend>
+          @for (row of extraRows(); track row.id; let i = $index) {
+            <div class="d-flex gap-2 mb-2 po-booking__extra">
+              <select class="form-select" [attr.aria-label]="'บริษัทของ PO ที่ ' + (i + 2)"
+                [attr.data-test]="'extra-comp-' + i" (change)="patchExtra(row.id, { compType: $any($event.target).value })">
+                @for (c of compTypes; track c) {
+                  <option [value]="c" [selected]="row.compType === c">{{ c }}</option>
+                }
+              </select>
+              <input class="form-control" autocomplete="off" [attr.aria-label]="'เลขที่ PO ที่ ' + (i + 2)"
+                [attr.data-test]="'extra-numb-' + i" [value]="row.orderNumb"
+                (input)="patchExtra(row.id, { orderNumb: $any($event.target).value })">
+              <button type="button" class="btn btn-outline-danger" aria-label="ลบ PO นี้"
+                [attr.data-test]="'extra-remove-' + i" (click)="removeExtra(row.id)">&times;</button>
+            </div>
+          }
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-test="extra-add"
+            [disabled]="extraRows().length >= maxExtraOrders" (click)="addExtra()">+ เพิ่ม PO</button>
+        </fieldset>
+
+        <div>
+          <label class="form-label" [for]="'booking-note-' + p.info.orderNumb">หมายเหตุ (ถ้ามี)</label>
+          <textarea [id]="'booking-note-' + p.info.orderNumb" rows="2" class="form-control" data-test="booking-note"
+            [value]="note()" [disabled]="saving" (input)="note.set($any($event.target).value)"></textarea>
+        </div>
+
+        @if (p.kind === 'form' && p.error) {
+          <div class="alert alert-danger mb-0" role="alert" data-test="booking-error">{{ p.error }}</div>
+        }
+
+        <button type="submit" class="btn btn-primary" data-test="booking-submit" [disabled]="saving">
+          {{ saving ? 'กำลังบันทึก...' : 'บันทึกการจอง' }}
+        </button>
+      </form>
+    }
+  }
+
+  @if (p.kind === 'booked') {
+    <div data-test="booking-booked">
+      @if (p.fallbackUsed) {
+        <div class="alert alert-warning" role="status" data-test="fallback-notice">
+          {{ fallbackNotice(p.booking.visitDate, p.booking.windowLabel) }}
+        </div>
+      } @else {
+        <div class="alert alert-success" role="status">จองคิวเรียบร้อยแล้ว</div>
+      }
+      <dl class="mb-3">
+        <dt>วันที่</dt>
+        <dd data-test="booked-date">{{ dateLabel(p.booking.visitDate) }}</dd>
+        <dt>ช่วงเวลา</dt>
+        <dd data-test="booked-window">{{ p.booking.windowLabel ?? '-' }}</dd>
+        <dt>จำนวนบิล</dt>
+        <dd data-test="booked-bills">{{ p.booking.billCount }} (ขนาดงาน {{ sizeLabel[p.booking.sizeClass] }})</dd>
+        <dt>ใบสั่งซื้อบนรถคันนี้</dt>
+        <dd data-test="booked-orders">
+          @for (o of p.booking.orders; track refLabel(o)) {
+            <span class="badge text-bg-light border me-1 fw-normal">{{ refLabel(o) }}</span>
+          }
+        </dd>
+        <dt>สถานะ</dt>
+        <dd class="mb-0" data-test="booked-status">{{ statusLabel[p.booking.status] }}</dd>
+      </dl>
+
+      @if (p.cancelError) {
+        <div class="alert alert-danger" role="alert" data-test="cancel-error">{{ p.cancelError }}</div>
+      }
+
+      <button type="button" class="btn" data-test="booking-cancel"
+        [class.btn-outline-danger]="p.cancel === 'idle'" [class.btn-danger]="p.cancel !== 'idle'"
+        [disabled]="p.cancel === 'sending' || !canCancel(p.booking.status)" (click)="cancel()">
+        {{ p.cancel === 'armed' ? 'กดอีกครั้งเพื่อยืนยันการยกเลิก' : p.cancel === 'sending' ? 'กำลังยกเลิก...' : 'ยกเลิกการจอง' }}
+      </button>
+      @if (!canCancel(p.booking.status)) {
+        <p class="text-muted small mt-2 mb-0" data-test="cancel-blocked">{{ cancelBlockedText(p.booking.status) }}</p>
+      } @else {
+        <p class="text-muted small mt-2 mb-0">ถ้าต้องการเปลี่ยนวันหรือเวลา ให้ยกเลิกแล้วจองใหม่</p>
+      }
+    </div>
+  }
+
+  <ng-template #head let-info="info">
+    <div class="fw-semibold" data-test="booking-supplier">{{ info.supplierName }}</div>
+    <div class="text-muted">
+      {{ info.compType }} · ใบสั่งซื้อ {{ info.orderNumb }}
+      @if (info.orderDate) { · {{ dateLabel(info.orderDate) }} }
+    </div>
+    <div class="text-muted small">ส่งที่ {{ info.warehouseName }}</div>
+  </ng-template>
+</section>

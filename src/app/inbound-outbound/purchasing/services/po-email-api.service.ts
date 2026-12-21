@@ -3,8 +3,10 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { catchError, from, Observable, switchMap, throwError } from 'rxjs';
 import { ApiService } from '../../../shared/services/api.service';
 import { environment } from '../../../../environments/environment';
+import { TPoBookingInfo, TPoBookReq, TPoBookRes, TPoCancelReq } from '../../shared/types/po-booking.type';
 import { TPoEmailApiParams, TPoEmailRow } from '../../shared/types/po-email.type';
 import { TCompType } from '../../shared/types/receiving.type';
+import { TSupplierAvailability } from '../../shared/types/supplier.type';
 
 /** other-income-api `/inbound-outbound/po-emails`: open HU and DN POs to e-mail to suppliers (read-only). */
 @Injectable({ providedIn: 'root' })
@@ -27,6 +29,27 @@ export class PoEmailApiService {
     return this.http.get(url, { responseType: 'blob' }).pipe(
       catchError(err => from(withJsonErrorBody(err)).pipe(switchMap(parsed => throwError(() => parsed)))),
     )
+  }
+
+  /** The arrival memo of one PO: segments are encoded, so a PO number with a slash or a space cannot change the route. */
+  private bookingUrl(compType: TCompType, orderNumb: string): string {
+    return `${this.url}/${encodeURIComponent(compType)}/${encodeURIComponent(orderNumb)}/booking`
+  }
+
+  getBooking(compType: TCompType, orderNumb: string): Observable<TPoBookingInfo> {
+    return this.api.get<TPoBookingInfo>(this.bookingUrl(compType, orderNumb))
+  }
+
+  getAvailability(compType: TCompType, orderNumb: string, date: string): Observable<TSupplierAvailability[]> {
+    return this.api.get<TSupplierAvailability[]>(`${this.bookingUrl(compType, orderNumb)}/availability`, { params: { date } })
+  }
+
+  book(compType: TCompType, orderNumb: string, req: TPoBookReq): Observable<TPoBookRes> {
+    return this.api.post<TPoBookRes>(this.bookingUrl(compType, orderNumb), req)
+  }
+
+  cancelBooking(compType: TCompType, orderNumb: string, req: TPoCancelReq): Observable<void> {
+    return this.api.post<void>(`${this.bookingUrl(compType, orderNumb)}/cancel`, req)
   }
 }
 

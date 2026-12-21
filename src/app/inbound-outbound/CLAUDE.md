@@ -25,8 +25,10 @@ src/app/inbound-outbound/
 ├── purchasing/                          Employee gate: list of open POs to e-mail to suppliers (no send yet)
 │   ├── purchasing.routes.ts             PURCHASING_ROUTES: `purchasing/po-emails`
 │   ├── components/pages/po-email-list-page/   Filters in the URL query, one view-state union, table, PO PDF per row
+│   ├── components/panels/po-booking-panel/    Arrival memo: book / see / cancel a receiving window for one PO (inline under its row)
 │   └── services/
-│       ├── po-email-api.service.ts      GET /inbound-outbound/po-emails, GET .../{compType}/{orderNumb}/document (PDF)
+│       ├── po-email-api.service.ts      GET /inbound-outbound/po-emails, GET .../{compType}/{orderNumb}/document (PDF),
+│       │                                .../booking (GET, POST), .../booking/availability, .../booking/cancel
 │       └── document-tab.service.ts      window.open + object URL for the PDF (faked in specs)
 ├── supplier/                            Public: no employee, no internal links
 │   ├── supplier.routes.ts
@@ -38,10 +40,11 @@ src/app/inbound-outbound/
     ├── libs/receiving.util.ts           Labels, size preview, gate split, error text (pure, tested)
     ├── libs/supplier-booking.util.ts    Page-state mapping, baht parsing, extra-PO cleaning (pure, tested)
     ├── libs/po-email.util.ts            PO e-mail filter <-> URL query <-> API params, Thai labels (pure, tested)
-    └── types/receiving.type.ts, supplier.type.ts, po-email.type.ts
+    ├── libs/po-booking.util.ts          Arrival memo: default date, "no window" hint, POST body, status labels (pure, tested)
+    └── types/receiving.type.ts, supplier.type.ts, po-email.type.ts, po-booking.type.ts
 ```
 
-Purchasing mounts beside `WAREHOUSE_ROUTES` inside the gated route (arrival memo per PO is still to come).
+Purchasing mounts beside `WAREHOUSE_ROUTES` inside the gated route (the arrival memo per PO is the booking panel on the PO list).
 `INBOUND_OUTBOUND_ROUTES` lists the public supplier route BEFORE the gated one (same path prefix; the
 router backtracks into the gated route for `warehouse/...`).
 
@@ -114,6 +117,33 @@ Contract: `SUPPLIER-PO-EMAIL-PLAN.md` (workspace root), "Step 1 — the list"; `
 - **Every recipient is shown, and a bad token is flagged** (`badRecipients`). A PO whose approval is not `ready` is
   marked, never hidden.
 - **DN has no sent flag** (`emailSent` null, label "ไม่ได้บันทึก (DN)"): `state=sent` returns no DN rows by design.
+
+## Rules for the arrival memo (booking panel on the PO list)
+
+Purchasing books a receiving window for one PO from its row. Contract (fixed, API written in parallel): base
+`${environment.oi}/inbound-outbound/po-emails/{compType}/{orderNumb}/booking`, segments encoded, errors `{ error }` in Thai.
+`PoEmailApiService`: `getBooking` (GET, `TSupplierBookingInfo` + `fallbackDaysAhead`, `fallbackTries`; `bookableFrom` is today for
+staff; 404 no such PO), `getAvailability` (GET `/availability?date=`), `book` (POST, 201 `{ booking, fallbackUsed }`; 409 window full,
+every fallback day full or PO already booked; 400 closed PO or bad input), `cancelBooking` (POST `/cancel` `{ cancelledBy }`, 204; 404 none, 409 truck checked in).
+
+- **Inline panel, no modal.** The "จองคิวรับ" cell is a button (จองคิว / ดูการจอง); it opens `app-po-booking-panel` in a row under
+  the PO row, one at a time (`bookingKey` on the page). The panel sticks to the viewport's left edge (`min(44rem, 100vw - 2rem)`) inside a
+  `table-responsive` wrapper, so the page itself never scrolls sideways at phone width. A list reload closes it.
+- **One state signal.** `TPoBookingPanel` (closed | loading | error | form | saving | booked) in the panel component; the booked
+  state carries `fallbackUsed` and the cancel step (`idle | armed | sending`) and its error. Typed form fields (date, window, bill
+  count, extra POs, note) are separate signals so a refusal leaves the form filled. Do not add booleans beside the union.
+- **"No window" is the first and default choice** (`ไม่ระบุช่วงเวลา (ระบบจองช่วงสุดท้ายของวัน)`). It posts `windowId: null`. If the date is
+  also the default (`bookableFrom + fallbackDaysAhead`, clamped to `bookableTo`) it posts `visitDate: null`, so the API applies its own
+  fallback day; otherwise the chosen date. The hint under the choice (`noWindowHint`) names the day and says a full day moves on, using `fallbackTries`.
+- **Fallback is announced.** `fallbackUsed: true` shows "ระบบเลือกช่วงเวลาให้: <date> <window>" (the system chose, not staff).
+- **The staff code** (`createdBy`, `cancelledBy`) is `OtherIncomeEmplAuthService.employee().emplCode`, like the board's `checkedInBy`; with no
+  employee nothing is sent and the panel says so.
+- **Real windows** come from `getAvailability` for the chosen date (reloaded when the date changes and after a 409); a full window is
+  disabled, the API still has the last word. Bill count and its size label reuse `parseBillCount` / `classifyBills` with the info's cut points;
+  extra POs reuse `cleanExtraOrders`.
+- **Cancel is two clicks, only while status is BOOKED**; otherwise the button is disabled with the reason (`cancelBlockedText`). A 409/404 on
+  cancel re-reads the booking so the panel shows the truth. Changing a booking is cancel + book again.
+- **The row flips without a list reload:** the panel emits `bookedChange(boolean)`; the page patches that row's `booked`.
 
 ## Not to be confused with
 
