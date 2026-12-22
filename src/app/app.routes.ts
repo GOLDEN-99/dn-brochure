@@ -14,6 +14,7 @@ import { BRANCH_PHARMACIST_ROUTES } from './branch-pharmacist/branch-pharmacist.
 import { INBOUND_OUTBOUND_ROUTES } from './inbound-outbound/routes/inbound-outbound.route';
 import { POS_TERMINAL_ROUTES } from './pos-terminal/pos-terminal.route';
 import { POS_CARD_INFO_ROUTES } from './pos-card-info/pos-card-info.route';
+import { POS_MONITOR_ROUTES } from './pos-monitor/pos-monitor.route';
 
 // Single toggle for which Other Income implementation is mounted — both
 // versions register routes under the same 'other-income' path, so exactly
@@ -55,6 +56,9 @@ export const routes: Routes = [
 
     // POS tender settle modes (CardInfo.settleMode), same hand-over
     ...POS_CARD_INFO_ROUTES,
+
+    // DrugPOS pilot branches: open problems by day (read only), same hand-over
+    ...POS_MONITOR_ROUTES,
 
     // Fallback routes
     {

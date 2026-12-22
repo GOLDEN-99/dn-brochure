@@ -1,0 +1,142 @@
+<h2 class="h5">ปิดยอด</h2>
+@if (closes().loading) {
+  <div class="text-muted py-3" role="status">กำลังโหลด...</div>
+} @else if (closes().error) {
+  <div class="alert alert-danger" role="alert">{{ closes().error }}</div>
+} @else if (closes().data?.length) {
+  <div class="card mb-4">
+    <div class="card-body p-0 table-responsive">
+      <table class="table align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>ปิดเมื่อ</th>
+            <th>เลขที่ปิดยอด</th>
+            <th>โปรแกรม</th>
+            <th>ผู้ปิด</th>
+            <th class="text-end">ขายเงินสด</th>
+            <th class="text-end">คืน</th>
+            <th class="text-end">ควรมี</th>
+            <th class="text-end">นับได้</th>
+            <th class="text-end">ต่าง</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of closes().data; track c.closeNumb) {
+            <tr>
+              <td class="text-nowrap">{{ c.closeDate | date: 'dd/MM/yyyy' }} {{ c.closeTime }}</td>
+              <td class="font-monospace">{{ c.closeNumb }}</td>
+              <td>{{ programLabel(c.program) }}</td>
+              <td>{{ c.emplCode }}</td>
+              <td class="text-end">{{ c.cashSales | number: '1.2-2' }}</td>
+              <td class="text-end">{{ c.returns | number: '1.2-2' }}</td>
+              <td class="text-end">{{ c.expected | number: '1.2-2' }}</td>
+              <td class="text-end">{{ c.counted | number: '1.2-2' }}</td>
+              <td class="text-end" [class.fw-semibold]="c.difference">{{ c.difference > 0 ? '+' : '' }}{{ c.difference | number: '1.2-2' }}</td>
+            </tr>
+            @for (r of c.returnsOverCap; track r.returnNumb) {
+              <tr class="table-warning">
+                <td colspan="9" class="small">
+                  คืนเกิน 1,000 บาท: ใบคืน <span class="font-monospace">{{ r.returnNumb }}</span>
+                  ของบิล <span class="font-monospace">{{ r.saleNumb || '-' }}</span> {{ r.amount | number: '1.2-2' }} บาท
+                  สาขาไม่ได้จ่ายเงินสด แต่ยอดปิดหักไปแล้ว
+                  @if (r.reRingBill) {
+                    · บิลยอดเท่ากันในวันเดียวกัน <span class="font-monospace">{{ r.reRingBill }}</span>
+                  }
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+} @else {
+  <p class="text-muted mb-4">ไม่มีการปิดยอดในช่วงวันที่ที่เลือก</p>
+}
+
+<h2 class="h5">จ่ายค่าสมัคร HUG Club แล้วแต่ยังเป็นสมาชิก LINE</h2>
+@if (members().loading) {
+  <div class="text-muted py-3" role="status">กำลังโหลด...</div>
+} @else if (members().error) {
+  <div class="alert alert-danger" role="alert">{{ members().error }}</div>
+} @else if (members().data?.length) {
+  <div class="card mb-4">
+    <div class="card-body p-0 table-responsive">
+      <table class="table align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>วันที่ขาย</th>
+            <th>รหัสสมาชิก</th>
+            <th>บิลค่าสมัคร</th>
+            <th>เลขที่ปิดยอด</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (m of members().data; track m.custCode) {
+            <tr>
+              <td>{{ m.saleDate | date: 'dd/MM/yyyy' }}</td>
+              <td class="font-monospace">{{ m.custCode }}</td>
+              <td class="font-monospace">{{ m.saleNumb }}</td>
+              <td>
+                @if (m.closeNumb) { <span class="font-monospace">{{ m.closeNumb }}</span> } @else { ยังไม่ปิดยอด }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+} @else {
+  <p class="text-muted mb-4">ไม่มีสมาชิกค้าง</p>
+}
+
+<h2 class="h5">การส่งข้อมูล</h2>
+@if (sends().loading) {
+  <div class="text-muted py-3" role="status">กำลังโหลด...</div>
+} @else if (sends().error) {
+  <div class="alert alert-danger" role="alert">{{ sends().error }}</div>
+} @else {
+  <div class="row g-3">
+    @for (s of sendGroups(); track s.title) {
+      <div class="col-lg-6">
+        <div class="card h-100">
+          <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+              <span class="fw-semibold">{{ s.title }}</span>
+              <span class="small">
+                ส่งแล้ว {{ s.group.sent | number }} · รอส่ง {{ s.group.pending | number }} ·
+                <span [class.text-danger]="s.group.failed">ไม่สำเร็จ {{ s.group.failed | number }}</span>
+              </span>
+            </div>
+            @if (s.group.rows.length) {
+              <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th>เวลา</th>
+                      <th>เอกสาร</th>
+                      <th>สถานะ</th>
+                      <th class="text-end">ลองส่ง (ครั้ง)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (r of s.group.rows; track r.kind + r.docNumb) {
+                      <tr>
+                        <td class="text-nowrap">{{ r.at | date: 'dd/MM HH:mm' }}</td>
+                        <td class="font-monospace">{{ r.docNumb }}</td>
+                        <td>{{ r.state === 'FAILED' ? 'ไม่สำเร็จ' : 'รอส่ง' }}@if (r.resultCode) { ({{ r.resultCode }})}</td>
+                        <td class="text-end">{{ r.attempts | number }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <p class="text-muted small mb-0">ไม่มีรายการค้าง</p>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+}
