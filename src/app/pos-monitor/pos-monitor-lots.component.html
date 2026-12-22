@@ -1,0 +1,113 @@
+@if (lots().loading) {
+  <div class="text-muted py-4" role="status">กำลังเทียบสต๊อกกับล็อต...</div>
+} @else if (lots().error) {
+  <div class="alert alert-danger" role="alert">{{ lots().error }}</div>
+} @else if (lots().data; as data) {
+  @if (!data.startedAt) {
+    <div class="alert alert-info" role="status">สาขานี้ยังไม่ได้ตั้งต้นล็อต</div>
+  } @else {
+    <p class="text-muted small">
+      เทียบสต๊อกกับล็อต ณ ตอนนี้ ไม่ขึ้นกับช่วงวันที่ · ตรวจเมื่อ {{ data.checkedAt | date: 'dd/MM/yyyy HH:mm' }}
+    </p>
+    <dl class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 mb-4">
+      @for (t of [
+        { label: 'รายการที่ไม่ตรง', value: data.goodsOff },
+        { label: 'จำนวนชิ้นที่ต่าง', value: data.unitsOff },
+        { label: 'แก้ตามแผนได้', value: data.goodsFixable },
+        { label: 'มีสต๊อกแต่ไม่มีล็อต', value: data.stockWithoutLot },
+        { label: 'ล็อตติดลบ', value: data.negativeLots },
+        { label: 'ล็อตไม่ตรงประวัติล็อต', value: data.ledgerMismatch },
+      ]; track t.label) {
+        <div class="col">
+          <div class="border rounded p-2 h-100">
+            <dt class="small fw-normal text-muted">{{ t.label }}</dt>
+            <dd class="fs-4 mb-0">{{ t.value | number }}</dd>
+          </div>
+        </div>
+      }
+    </dl>
+
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+      <h2 class="h5 m-0">สินค้าที่ล็อตไม่ตรงสต๊อก</h2>
+      <select class="form-select form-select-sm w-auto" aria-label="แผน" (change)="plan.set($any($event.target).value)">
+        <option value="">ทุกรายการ</option>
+        <option value="REVIEW">ต้องตรวจเอง</option>
+        <option value="FIX">แก้ตามแผนได้</option>
+      </select>
+    </div>
+    @if (goods().length) {
+      <div class="card mb-2">
+        <div class="card-body p-0 table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>สินค้า</th>
+                <th class="text-end">สต๊อก</th>
+                <th class="text-end">รวมล็อต</th>
+                <th class="text-end">ต่าง</th>
+                <th class="text-end">ขายผ่าน DrugFront</th>
+                <th>แผน</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (g of goods(); track g.goodCode) {
+                <tr>
+                  <td>
+                    <span class="font-monospace">{{ g.goodCode }}</span>
+                    <div class="small text-muted">{{ g.goodName }}</div>
+                  </td>
+                  <td class="text-end">{{ g.onhand | number }}</td>
+                  <td class="text-end">{{ g.lotSum | number }}</td>
+                  <td class="text-end fw-semibold">{{ g.gap > 0 ? '+' : '' }}{{ g.gap | number }}</td>
+                  <td class="text-end">{{ g.drugFrontUnits | number }}</td>
+                  <td>
+                    <span class="badge" [class]="g.plan === 'FIX' ? 'text-bg-primary' : 'text-bg-warning'">{{ g.plan === 'FIX' ? 'แก้ได้' : 'ต้องตรวจเอง' }}</span>
+                    <div class="small text-muted">{{ g.reason }}</div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="small text-muted mb-4">หน้านี้แสดงแผนเท่านั้น ให้ IT รันสคริปต์แก้ล็อตหลังสาขาปิดยอด</p>
+    } @else {
+      <div class="alert alert-success" role="status">{{ data.goodsOff ? 'ไม่มีรายการตามตัวกรอง' : 'ล็อตตรงกับสต๊อกทุกรายการ' }}</div>
+    }
+
+    <h2 class="h5">ประวัติการแก้ล็อต</h2>
+    @if (data.fixes.length) {
+      <div class="card">
+        <div class="card-body p-0 table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>การ์ด ClickUp</th>
+                <th>รันระหว่าง</th>
+                <th class="text-end">บิล</th>
+                <th class="text-end">สินค้า</th>
+                <th class="text-end">ชิ้น</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (f of data.fixes; track f.card) {
+                <tr>
+                  <td class="font-monospace">{{ f.card || '-' }}</td>
+                  <td>
+                    {{ f.appliedAfter ? (f.appliedAfter | date: 'dd/MM/yyyy HH:mm') : '?' }} –
+                    {{ f.appliedBefore ? (f.appliedBefore | date: 'dd/MM/yyyy HH:mm') : 'ล่าสุด' }}
+                  </td>
+                  <td class="text-end">{{ f.bills | number }}</td>
+                  <td class="text-end">{{ f.goods | number }}</td>
+                  <td class="text-end">{{ f.units | number }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    } @else {
+      <p class="text-muted">ยังไม่เคยแก้ล็อตที่สาขานี้</p>
+    }
+  }
+}

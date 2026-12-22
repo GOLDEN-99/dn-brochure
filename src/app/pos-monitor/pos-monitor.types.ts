@@ -1,0 +1,141 @@
+// other-income-api `/pos-monitor` (docs/pos-monitor.md there). Dates arrive as ISO text.
+
+export type TPosMonitorCheckKey =
+  | 'APP_MIX' | 'LOT_GAP' | 'MEMBER_TYPE' | 'CLOSE' | 'CRM_SEND' | 'ETAX_SEND' | 'TILL' | 'OFFLINE'
+
+export type TPosMonitorState = 'OK' | 'WARN' | 'PROBLEM' | 'UNKNOWN' | 'FIXED' | 'NOT_STARTED'
+export type TPosMonitorProgram = 'DrugPOSApp' | 'DrugFront'
+export type TPosMonitorTab = 'overview' | 'usage' | 'lots' | 'close'
+
+/** What every request carries. A new object, even with the same values, loads again. */
+export type TPosMonitorScope = {
+  emplCode: string
+  branchCode: string
+  /** yyyy-MM-dd */
+  from: string
+  /** yyyy-MM-dd */
+  to: string
+}
+
+export type TPosMonitorBranch = {
+  branchCode: string
+  branchName: string | null
+  /** null = the branch's lots were never seeded */
+  startedAt: string | null
+  tills: number
+}
+
+export type TPosMonitorDay = { date: string; count: number; total: number | null; state: TPosMonitorState }
+
+export type TPosMonitorCheck = {
+  key: TPosMonitorCheckKey
+  state: TPosMonitorState
+  openCount: number
+  message: string
+  /** Empty when the check could not run. */
+  days: TPosMonitorDay[]
+}
+
+export type TPosMonitorSummary = {
+  branchCode: string
+  startedAt: string | null
+  checkedAt: string
+  checks: TPosMonitorCheck[]
+}
+
+export type TPosMonitorUsageDay = { date: string; posBills: number; drugFrontBills: number; drugFrontAmount: number }
+
+/** Consecutive bills of one day from one program. */
+export type TPosMonitorRun = {
+  date: string
+  program: TPosMonitorProgram
+  /** HH:mm */
+  fromTime: string
+  toTime: string
+  bills: number
+  amount: number
+  firstBill: string
+  lastBill: string
+  cashCodes: string[]
+  emplCodes: string[]
+}
+
+export type TPosMonitorAppUsage = { startedAt: string | null; days: TPosMonitorUsageDay[]; runs: TPosMonitorRun[] }
+
+export type TPosMonitorLotGood = {
+  goodCode: string
+  goodName: string | null
+  onhand: number
+  lotSum: number
+  /** lotSum - onhand */
+  gap: number
+  drugFrontUnits: number
+  plan: 'FIX' | 'REVIEW'
+  reason: string
+}
+
+export type TPosMonitorLotFix = {
+  card: string
+  appliedAfter: string | null
+  appliedBefore: string | null
+  bills: number
+  goods: number
+  units: number
+}
+
+export type TPosMonitorLots = {
+  startedAt: string | null
+  checkedAt: string
+  goodsOff: number
+  unitsOff: number
+  goodsFixable: number
+  stockWithoutLot: number
+  negativeLots: number
+  ledgerMismatch: number
+  goods: TPosMonitorLotGood[]
+  fixes: TPosMonitorLotFix[]
+}
+
+export type TPosMonitorBigReturn = {
+  returnNumb: string
+  saleNumb: string | null
+  amount: number
+  /** Another bill of the same amount that day, most likely the re-ring. */
+  reRingBill: string | null
+}
+
+export type TPosMonitorClose = {
+  closeNumb: string
+  closeDate: string
+  closeTime: string | null
+  emplCode: string | null
+  program: TPosMonitorProgram
+  cashSales: number
+  returns: number
+  expected: number
+  counted: number
+  /** counted - expected */
+  difference: number
+  returnsOverCap: TPosMonitorBigReturn[]
+}
+
+export type TPosMonitorMember = {
+  custCode: string
+  saleNumb: string
+  saleDate: string
+  custType: string | null
+  closeNumb: string | null
+}
+
+export type TPosMonitorSendRow = {
+  docNumb: string
+  kind: string
+  at: string
+  rawStatus: string | null
+  attempts: number
+  resultCode: string | null
+  state: 'SENT' | 'PENDING' | 'FAILED' | 'SKIPPED'
+}
+
+export type TPosMonitorSendGroup = { sent: number; pending: number; failed: number; rows: TPosMonitorSendRow[] }
+export type TPosMonitorSends = { crm: TPosMonitorSendGroup; etax: TPosMonitorSendGroup }

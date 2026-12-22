@@ -1,0 +1,165 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
+import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
+import { of, Subject, throwError } from 'rxjs';
+import { OtherIncomeEmplAuthService } from '../other-income/shared/services/other-income-empl-auth.service';
+import { PosMonitorPageComponent } from './pos-monitor-page.component';
+import { PosMonitorService } from './pos-monitor.service';
+import {
+  TPosMonitorAppUsage, TPosMonitorBranch, TPosMonitorCheck, TPosMonitorClose, TPosMonitorLots, TPosMonitorSummary,
+} from './pos-monitor.types';
+
+const D19 = '2026-12-19T00:00:00', D20 = '2026-12-20T00:00:00'
+const branch = (branchCode: string): TPosMonitorBranch => ({ branchCode, branchName: 'ทดสอบ', startedAt: '2026-12-18T08:55:00', tills: 3 })
+const check = (over: Partial<TPosMonitorCheck>): TPosMonitorCheck => ({
+  key: 'APP_MIX', state: 'OK', openCount: 0, message: '', days: [{ date: D20, count: 0, total: null, state: 'OK' }], ...over,
+})
+const summary = (...checks: TPosMonitorCheck[]): TPosMonitorSummary =>
+  ({ branchCode: '191', startedAt: null, checkedAt: '2026-12-22T10:00:00', checks })
+const usage: TPosMonitorAppUsage = {
+  startedAt: '2026-12-18T08:55:00',
+  days: [
+    { date: D19, posBills: 86, drugFrontBills: 5, drugFrontAmount: 592 },
+    { date: D20, posBills: 10, drugFrontBills: 0, drugFrontAmount: 0 },
+  ],
+  runs: [
+    { date: D19, program: 'DrugPOSApp', fromTime: '09:00', toTime: '12:00', bills: 86, amount: 1, firstBill: 'P1', lastBill: 'P2', cashCodes: [], emplCodes: [] },
+    { date: D19, program: 'DrugFront', fromTime: '13:00', toTime: '13:20', bills: 5, amount: 592, firstBill: 'F1', lastBill: 'F5', cashCodes: ['11'], emplCodes: ['22', '33'] },
+  ],
+}
+const lots: TPosMonitorLots = {
+  startedAt: '2026-12-18T08:55:00', checkedAt: '2026-12-22T10:00:00', goodsOff: 2, unitsOff: 3, goodsFixable: 1, stockWithoutLot: 0,
+  negativeLots: 0, ledgerMismatch: 0, fixes: [],
+  goods: [
+    { goodCode: 'G-REVIEW', goodName: 'ก', onhand: 5, lotSum: 4, gap: -1, drugFrontUnits: 0, plan: 'REVIEW', reason: 'ไม่มีบิล' },
+    { goodCode: 'G-FIX', goodName: 'ข', onhand: 3, lotSum: 5, gap: 2, drugFrontUnits: 2, plan: 'FIX', reason: 'เท่ากัน' },
+  ],
+}
+const close: TPosMonitorClose = {
+  closeNumb: 'C1', closeDate: D20, closeTime: '21:00', emplCode: '11', program: 'DrugFront', cashSales: 5000, returns: 1096,
+  expected: 3904, counted: 5000, difference: 1096, returnsOverCap: [{ returnNumb: 'R1', saleNumb: 'S1', amount: 1096, reRingBill: 'S2' }],
+}
+
+describe('PosMonitorPageComponent', () => {
+  let fixture: ComponentFixture<PosMonitorPageComponent>
+  let component: PosMonitorPageComponent
+  let service: jasmine.SpyObj<PosMonitorService>
+
+  beforeEach(async () => {
+    service = jasmine.createSpyObj<PosMonitorService>('PosMonitorService', ['branches', 'summary', 'appUsage', 'lots', 'closes', 'members', 'sends'])
+    service.branches.and.returnValue(of([branch('191'), branch('192')]))
+    service.summary.and.returnValue(of(summary(check({}))))
+    service.appUsage.and.returnValue(of(usage))
+    service.lots.and.returnValue(of(lots))
+    service.closes.and.returnValue(of([close]))
+    service.members.and.returnValue(of([]))
+    service.sends.and.returnValue(of({ crm: { sent: 4, pending: 0, failed: 0, rows: [] }, etax: { sent: 0, pending: 0, failed: 0, rows: [] } }))
+    await TestBed.configureTestingModule({
+      imports: [PosMonitorPageComponent],
+      providers: [
+        provideRouter([]),
+        { provide: PosMonitorService, useValue: service },
+        { provide: OtherIncomeEmplAuthService, useValue: { employee: signal({ emplCode: '4065', emplName: 'ไอที' }) } },
+      ],
+    }).compileComponents()
+  })
+
+  const create = () => {
+    fixture = TestBed.createComponent(PosMonitorPageComponent)
+    component = fixture.componentInstance
+    fixture.detectChanges()
+    fixture.detectChanges()
+  }
+  const text = () => (fixture.nativeElement as HTMLElement).textContent ?? ''
+  const click = (label: string) => {
+    const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find(b => b.textContent?.trim() === label)
+    if (!button) throw new Error(`no button "${label}"`)
+    button.click()
+    fixture.detectChanges()
+    fixture.detectChanges()
+  }
+
+  it('checks the first pilot branch with the signed-in employee', () => {
+    create()
+    expect(service.branches).toHaveBeenCalledOnceWith('4065')
+    expect(service.summary).toHaveBeenCalledOnceWith(jasmine.objectContaining({ emplCode: '4065', branchCode: '191' }))
+    expect(text()).toContain('ไม่มีเรื่องค้าง')
+  })
+
+  it('lists an open problem with its next step and opens its tab', () => {
+    service.summary.and.returnValue(of(summary(check({ state: 'PROBLEM', openCount: 5, message: 'ขายผ่าน DrugFront 5 บิล' }))))
+    create()
+    expect(text()).toContain('ขายผ่าน DrugFront 5 บิล')
+    expect(text()).toContain('ทำต่อ:')
+    click('ดูรายการ')
+    expect(component.tab()).toBe('usage')
+    expect(service.appUsage).toHaveBeenCalled()
+  })
+
+  it('never calls a branch clear when a check could not run', () => {
+    service.summary.and.returnValue(of(summary(check({}), check({ key: 'LOT_GAP', state: 'UNKNOWN', message: 'ตรวจไม่สำเร็จ', days: [] }))))
+    create()
+    expect(text()).not.toContain('ไม่มีเรื่องค้าง')
+    expect(text()).toContain('ตรวจไม่ได้')
+  })
+
+  it('shows the refusal instead of an empty page', () => {
+    service.branches.and.returnValue(throwError(() => new HttpErrorResponse({ status: 403, error: { message: 'ไม่มีสิทธิ์ดูหน้าติดตาม POS' } })))
+    create()
+    expect(text()).toContain('ไม่มีสิทธิ์ดูหน้าติดตาม POS')
+    expect(service.summary).not.toHaveBeenCalled()
+  })
+
+  it('does not load a range the API would refuse', () => {
+    create()
+    component.from.set('2026-12-20')
+    component.to.set('2026-12-01')
+    component.apply()
+    fixture.detectChanges()
+    expect(service.summary).toHaveBeenCalledTimes(1)
+    expect(text()).toContain('วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด')
+  })
+
+  it('drops the answer for the branch that was left', () => {
+    const slow = new Subject<TPosMonitorSummary>()
+    service.summary.and.callFake(s => s.branchCode === '191' ? slow : of(summary(check({ state: 'WARN', message: 'ของสาขา 192' }))))
+    create()
+    component.selectBranch('192')
+    fixture.detectChanges()
+    slow.next(summary(check({ state: 'PROBLEM', message: 'ของสาขา 191' })))
+    fixture.detectChanges()
+    expect(text()).toContain('ของสาขา 192')
+    expect(text()).not.toContain('ของสาขา 191')
+  })
+
+  it('opens program use on the last day that used DrugFront', () => {
+    create()
+    click('ใช้ 2 โปรแกรม')
+    expect(text()).toContain('ช่วงเวลาของวันที่ 19/12/2026')
+    expect(text()).toContain('13:00–13:20')
+    expect(text()).toContain('22, 33')
+  })
+
+  it('filters goods by plan and offers no fix button', () => {
+    create()
+    click('สต๊อกกับล็อต')
+    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('select[aria-label="แผน"]')!
+    select.value = 'FIX'
+    select.dispatchEvent(new Event('change'))
+    fixture.detectChanges()
+    expect(text()).toContain('G-FIX')
+    expect(text()).not.toContain('G-REVIEW')
+    expect(text()).toContain('แสดงแผนเท่านั้น')
+  })
+
+  it('explains a return above the cap, and one failing part leaves the others', () => {
+    service.members.and.returnValue(throwError(() => new HttpErrorResponse({ status: 503, error: { message: 'ฐานข้อมูลตอบช้า' } })))
+    create()
+    click('ปิดยอดและส่งข้อมูล')
+    expect(text()).toContain('+1,096.00')
+    expect(text()).toContain('S2')
+    expect(text()).toContain('ฐานข้อมูลตอบช้า')
+    expect(text()).toContain('ส่งแล้ว 4')
+  })
+})

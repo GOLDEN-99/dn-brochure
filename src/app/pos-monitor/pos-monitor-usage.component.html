@@ -1,0 +1,109 @@
+@if (usage().loading) {
+  <div class="text-muted py-4" role="status">กำลังโหลด...</div>
+} @else if (usage().error) {
+  <div class="alert alert-danger" role="alert">{{ usage().error }}</div>
+} @else if (!days().length) {
+  <div class="alert alert-info" role="status">
+    {{ usage().data?.startedAt ? 'ไม่มีบิลในช่วงวันที่ที่เลือก' : 'สาขานี้ยังไม่ได้ตั้งต้นล็อต จึงยังแยกโปรแกรมไม่ได้' }}
+  </div>
+} @else {
+  <h2 class="h5">บิลต่อวัน</h2>
+  <div class="card mb-4">
+    <div class="card-body p-0 table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>วันที่</th>
+            <th class="text-end">DrugPOS</th>
+            <th class="text-end">DrugFront</th>
+            <th class="usage__share">สัดส่วน</th>
+            <th class="text-end">ยอดขาย DrugFront (บาท)</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (d of days(); track d.date) {
+            <tr [class.table-active]="d.date === day()">
+              <td>{{ d.date | date: 'dd/MM/yyyy' }}</td>
+              <td class="text-end">{{ d.posBills | number }}</td>
+              <td class="text-end" [class.fw-semibold]="d.drugFrontBills">{{ d.drugFrontBills | number }}</td>
+              <td>
+                <div class="usage__bar" aria-hidden="true">
+                  <span class="usage__pos" [style.flex-grow]="d.posBills"></span>
+                  <span class="usage__front" [style.flex-grow]="d.drugFrontBills"></span>
+                </div>
+              </td>
+              <td class="text-end">{{ d.drugFrontAmount | number: '1.2-2' }}</td>
+              <td class="text-end">
+                <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" [attr.aria-pressed]="d.date === day()" (click)="day.set(d.date)">ดูช่วงเวลา</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+    <h2 class="h5 m-0">ช่วงเวลาของวันที่ {{ day() | date: 'dd/MM/yyyy' }}</h2>
+    <div class="small d-flex gap-3">
+      <span><i class="usage__key usage__pos"></i> DrugPOS</span>
+      <span><i class="usage__key usage__front"></i> DrugFront</span>
+    </div>
+  </div>
+  <div class="usage__timeline mb-4">
+    <div class="usage__track">
+      @for (b of timeline().blocks; track b.run.firstBill) {
+        <span
+          class="usage__block"
+          [class.usage__pos]="b.run.program === 'DrugPOSApp'"
+          [class.usage__front]="b.run.program === 'DrugFront'"
+          [style.left.%]="b.left"
+          [style.width.%]="b.width"
+          [title]="programLabel(b.run.program) + ' ' + b.run.fromTime + '–' + b.run.toTime + ' ' + b.run.bills + ' บิล'"
+        ></span>
+      }
+    </div>
+    <div class="usage__hours small text-muted" aria-hidden="true">
+      @for (h of timeline().hours; track h.label) {
+        <span [style.left.%]="h.left">{{ h.label }}</span>
+      }
+    </div>
+  </div>
+
+  <h2 class="h5">ช่วงที่ขายผ่าน DrugFront</h2>
+  @if (frontRuns().length) {
+    <div class="card">
+      <div class="card-body p-0 table-responsive">
+        <table class="table align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>เวลา</th>
+              <th class="text-end">บิล</th>
+              <th class="text-end">ยอด (บาท)</th>
+              <th>บิลแรก</th>
+              <th>บิลสุดท้าย</th>
+              <th>แคชเชียร์</th>
+              <th>พนักงานขาย</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of frontRuns(); track r.firstBill) {
+              <tr>
+                <td class="text-nowrap">{{ r.fromTime }}@if (r.toTime !== r.fromTime) {–{{ r.toTime }}}</td>
+                <td class="text-end">{{ r.bills | number }}</td>
+                <td class="text-end">{{ r.amount | number: '1.2-2' }}</td>
+                <td class="font-monospace">{{ r.firstBill }}</td>
+                <td class="font-monospace">{{ r.lastBill }}</td>
+                <td>{{ r.cashCodes.join(', ') || '-' }}</td>
+                <td>{{ r.emplCodes.join(', ') || '-' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  } @else {
+    <div class="alert alert-success" role="status">วันที่เลือกขายผ่าน DrugPOS ทุกบิล</div>
+  }
+}
