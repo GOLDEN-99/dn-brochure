@@ -198,7 +198,7 @@ describe('PoEmailListPageComponent arrival memo', () => {
 
     await click('[data-test="booking-cancel"]')
     const cancel = http.expectOne(`${BOOKING}/cancel`)
-    expect(cancel.request.body).toEqual({ cancelledBy: '4065' })
+    expect(cancel.request.body).toEqual({ cancelledBy: '4065', visitId: 7 })
     await flush(cancel, null, { status: 204, statusText: 'No Content' })
     await flush(http.expectOne(BOOKING), info())
     await flush(http.expectOne(r => r.url === `${BOOKING}/availability`), availability)
@@ -307,6 +307,26 @@ describe('PoEmailListPageComponent arrival memo', () => {
       expect(pressed('[data-test="window-2"]')).toBe('true')
       expect(submit().disabled).toBeFalse()
     })
+  })
+
+  describe('cancel refused', () => {
+    const cancelTwice = async () => {
+      await openPanel([row({ booked: true })], info({ currentBooking: current() }))
+      await click('[data-test="booking-cancel"]')
+      await click('[data-test="booking-cancel"]')
+    }
+
+    it('shows the newer booking and cancels nothing when the booking changed', async () => {
+      await cancelTwice()
+      await flush(http.expectOne(`${BOOKING}/cancel`), { error: 'การจองเปลี่ยนไปแล้ว', code: 'BOOKING_CHANGED' }, { status: 409, statusText: 'Conflict' })
+      await flush(http.expectOne(BOOKING), info({ currentBooking: current({ visitId: 8, visitDate: '2026-12-24' }) }))
+
+      expect(text('[data-test="cancel-error"]')).toBe('การจองเปลี่ยนไปแล้ว')
+      expect(text('[data-test="booked-date"]')).toBe('24/12/2569')
+      expect(text('[data-test="booking-cancel"]')).toBe('ยกเลิกการจอง')
+      http.expectNone(`${BOOKING}/cancel`)
+    })
+
   })
 
   it('closes the panel with its button and gives every button an accessible name', async () => {

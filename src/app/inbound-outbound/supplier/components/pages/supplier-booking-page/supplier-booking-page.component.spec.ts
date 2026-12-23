@@ -179,9 +179,31 @@ describe('SupplierBookingPageComponent', () => {
       expect(q('booking-cancel')!.textContent).toContain('กดอีกครั้ง')
       q('booking-cancel')!.click()
       fixture.detectChanges()
-      expect(api.cancel).toHaveBeenCalledOnceWith('tok')
+      expect(api.cancel.calls.allArgs() as unknown as unknown[][]).toEqual([['tok', 9]])
       expect(q('booking-submit')).toBeTruthy()
     })
+  })
+
+  describe('cancel refused', () => {
+    const refuseCancel = (status: number, error: unknown, next: TSupplierBookingInfo) => {
+      create('tok', of({ ...INFO, currentBooking: BOOKING }))
+      api.cancel.and.returnValue(throwError(() => new HttpErrorResponse({ status, error })))
+      api.getBooking.and.returnValue(of(next))
+      q('booking-cancel')!.click()
+      fixture.detectChanges()
+      q('booking-cancel')!.click()
+      fixture.detectChanges()
+    }
+
+    it('shows the newer booking and cancels nothing when the booking changed', () => {
+      refuseCancel(409, { error: 'การจองเปลี่ยนไปแล้ว', code: 'BOOKING_CHANGED' },
+        { ...INFO, currentBooking: { ...BOOKING, visitId: 10, visitDate: '2026-12-05' } })
+
+      expect(q('booking-cancel-error')!.textContent).toContain('การจองเปลี่ยนไปแล้ว')
+      expect(q('booked-date')!.textContent).toContain('05/12/2569')
+      expect(api.cancel).toHaveBeenCalledTimes(1)
+    })
+
   })
 
   it('hides cancel once the truck has checked in', () => {

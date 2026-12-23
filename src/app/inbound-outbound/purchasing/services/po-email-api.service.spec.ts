@@ -88,10 +88,10 @@ describe('PoEmailApiService', () => {
     })
 
     it('posts the cancel to /cancel with who cancelled', () => {
-      svc.cancelBooking('HU', 'PO 26/001', { cancelledBy: '4065' }).subscribe()
+      svc.cancelBooking('HU', 'PO 26/001', { cancelledBy: '4065', visitId: 7 }).subscribe()
       const req = http.expectOne(`${booking}/cancel`)
       expect(req.request.method).toBe('POST')
-      expect(req.request.body).toEqual({ cancelledBy: '4065' })
+      expect(req.request.body).toEqual({ cancelledBy: '4065', visitId: 7 })
       req.flush(null, { status: 204, statusText: 'No Content' })
     })
   })

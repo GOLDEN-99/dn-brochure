@@ -29,7 +29,8 @@ export type TPoBookReq = {
 }
 
 export type TPoBookRes = { booking: TSupplierCurrentBooking, fallbackUsed: boolean }
-export type TPoCancelReq = { cancelledBy: string }
+/** `visitId` is the booking on screen; the API refuses when the PO's active booking is a different one. */
+export type TPoCancelReq = { cancelledBy: string, visitId: number }
 
 /** The window list of the chosen date: `loading` until the API answers, `failed` keeps the form usable with "no window". */
 export type TAvailabilityState =

@@ -50,9 +50,9 @@ describe('SupplierBookingApiService', () => {
     expect(book.request.body).toEqual(body)
     book.flush({})
 
-    svc.cancel('tok').subscribe()
+    svc.cancel('tok', 9).subscribe()
     const cancel = http.expectOne(`${base}/booking/cancel`)
-    expect(cancel.request.body).toEqual({ token: 'tok' })
+    expect(cancel.request.body).toEqual({ token: 'tok', visitId: 9 })
     cancel.flush(null, { status: 204, statusText: 'No Content' })
   })
 })

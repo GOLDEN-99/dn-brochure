@@ -195,10 +195,12 @@ export class SupplierBookingPageComponent {
 
   /** Two clicks, no modal: the first arms the button, the second sends. */
   cancel() {
+    const v = this.view()
+    if (v.kind !== 'booked') return
     if (!this.cancelArmed()) return this.cancelArmed.set(true)
     this.cancelling.set(true)
     this.cancelError.set('')
-    this.api.cancel(this.token).pipe(finalize(() => this.cancelling.set(false))).subscribe({
+    this.api.cancel(this.token, v.booking.visitId).pipe(finalize(() => this.cancelling.set(false))).subscribe({
       next: () => this.load(),
       error: (err: HttpErrorResponse) => {
         this.cancelArmed.set(false)

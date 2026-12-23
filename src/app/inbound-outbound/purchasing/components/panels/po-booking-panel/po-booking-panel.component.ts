@@ -226,7 +226,7 @@ export class PoBookingPanelComponent implements OnInit {
     const cancelledBy = this.auth.employee()?.emplCode
     if (!cancelledBy) return this.panel.set({ ...p, cancel: 'idle', cancelError: NO_EMPLOYEE_TEXT })
     this.panel.set({ ...p, cancel: 'sending', cancelError: null })
-    this.api.cancelBooking(p.info.compType, p.info.orderNumb, { cancelledBy })
+    this.api.cancelBooking(p.info.compType, p.info.orderNumb, { cancelledBy, visitId: p.booking.visitId })
       .subscribe({
         next: () => this.load(),
         error: (err: HttpErrorResponse) => {
