@@ -63,6 +63,17 @@ describe('SupplierEntryPageComponent', () => {
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
+  it('shows the wait message of a 429', () => {
+    api.createSession.and.returnValue(throwError(() => new HttpErrorResponse({
+      status: 429, error: { error: 'ลองหลายครั้งเกินไป กรุณารอ 15 นาทีแล้วลองใหม่', code: 'TOO_MANY_ATTEMPTS' },
+    })))
+    fill()
+    byId('entry-submit').click()
+    fixture.detectChanges()
+    expect(byId('entry-error').textContent).toContain('กรุณารอ 15 นาที')
+    expect(router.navigate).not.toHaveBeenCalled()
+  })
+
   it('says the service is not ready on a 503', () => {
     api.createSession.and.returnValue(throwError(() => new HttpErrorResponse({ status: 503 })))
     fill()
