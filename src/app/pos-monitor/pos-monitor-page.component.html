@@ -1,0 +1,67 @@
+<section class="m-3">
+  <div class="d-flex align-items-start justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+      <h1 class="m-0">ติดตาม POS สาขานำร่อง</h1>
+      <p class="text-muted mb-0 small">
+        ดูว่าสาขาที่ใช้ DrugPOS มีปัญหาอะไร วันไหน และต้องทำอะไรต่อ หน้านี้ดูอย่างเดียว ไม่แก้ข้อมูล
+      </p>
+    </div>
+    @if (employee(); as me) {
+      <span class="small text-muted">ผู้ใช้งาน: {{ me.emplCode }} {{ me.emplName }}</span>
+    }
+  </div>
+
+  @if (loading()) {
+    <div class="text-muted py-4" role="status">กำลังโหลดสาขา...</div>
+  } @else if (error()) {
+    <div class="alert alert-danger d-flex align-items-center justify-content-between gap-2" role="alert">
+      <span>{{ error() }}</span>
+      <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadBranches()">ลองใหม่</button>
+    </div>
+  } @else if (!branches().length) {
+    <div class="alert alert-info" role="status">
+      ยังไม่มีสาขาที่ยืนยันเครื่อง DrugPOS
+      <a routerLink="/pos-terminal" class="alert-link">ไปหน้ายืนยันเครื่อง POS</a>
+    </div>
+  } @else {
+    <form class="d-flex flex-wrap gap-2 mb-3 align-items-center" (submit)="$event.preventDefault(); apply()">
+      <select class="form-select form-select-sm w-auto" aria-label="สาขา" (change)="selectBranch($any($event.target).value)">
+        @for (b of branches(); track b.branchCode) {
+          <option [value]="b.branchCode" [selected]="b.branchCode === branchCode()">{{ b.branchCode }} {{ b.branchName }}</option>
+        }
+      </select>
+      <input type="date" class="form-control form-control-sm w-auto" aria-label="ตั้งแต่วันที่" [value]="from()" (input)="from.set($any($event.target).value)" />
+      <span class="text-muted small">ถึง</span>
+      <input type="date" class="form-control form-control-sm w-auto" aria-label="ถึงวันที่" [value]="to()" (input)="to.set($any($event.target).value)" />
+      <button type="submit" class="btn btn-sm btn-primary" [disabled]="!!rangeError()">
+        <i class="bi bi-arrow-repeat me-1"></i>โหลด
+      </button>
+      @if (rangeError(); as reason) {
+        <span class="small text-danger" role="alert">{{ reason }}</span>
+      }
+      @if (branch(); as b) {
+        <span class="small text-muted ms-auto">
+          เครื่องที่ยืนยันแล้ว {{ b.tills }} เครื่อง ·
+          @if (b.startedAt) { เริ่มนับล็อต {{ b.startedAt | date: 'dd/MM/yyyy HH:mm' }} } @else { ยังไม่ได้ตั้งต้นล็อต }
+        </span>
+      }
+    </form>
+
+    <ul class="nav nav-tabs mb-3">
+      @for (t of tabs; track t.key) {
+        <li class="nav-item">
+          <button type="button" class="nav-link" [class.active]="tab() === t.key" [attr.aria-current]="tab() === t.key ? 'page' : null" (click)="tab.set(t.key)">{{ t.label }}</button>
+        </li>
+      }
+    </ul>
+
+    @if (scope(); as s) {
+      @switch (tab()) {
+        @case ('overview') { <app-pos-monitor-overview [scope]="s" (openTab)="tab.set($event)" /> }
+        @case ('usage') { <app-pos-monitor-usage [scope]="s" /> }
+        @case ('lots') { <app-pos-monitor-lots [scope]="s" /> }
+        @case ('close') { <app-pos-monitor-close [scope]="s" /> }
+      }
+    }
+  }
+</section>

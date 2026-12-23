@@ -1,0 +1,75 @@
+@if (summary().loading) {
+  <div class="text-muted py-4" role="status">กำลังตรวจ...</div>
+} @else if (summary().error) {
+  <div class="alert alert-danger" role="alert">{{ summary().error }}</div>
+} @else if (summary().data; as data) {
+  <h2 class="h5">เรื่องที่ต้องทำตอนนี้</h2>
+  @if (open().length) {
+    <div class="list-group mb-4">
+      @for (c of open(); track c.key) {
+        <div class="list-group-item d-flex flex-wrap align-items-center gap-3">
+          <span class="badge" style="min-width: 5rem" [class]="stateCss(c.state)">{{ stateLabel(c.state) }}</span>
+          <div class="flex-grow-1">
+            <div class="fw-semibold">{{ info[c.key].title }}</div>
+            <div>{{ c.message }}</div>
+            @if (c.state !== 'UNKNOWN') {
+              <div class="small text-muted">ทำต่อ: {{ info[c.key].next }}</div>
+            }
+          </div>
+          @if (info[c.key].tab; as tab) {
+            <button type="button" class="btn btn-sm btn-outline-primary" (click)="openTab.emit(tab)">ดูรายการ</button>
+          } @else if (c.key === 'TILL') {
+            <a routerLink="/pos-terminal" class="btn btn-sm btn-outline-primary">ไปหน้ายืนยันเครื่อง</a>
+          }
+        </div>
+      }
+    </div>
+  } @else {
+    <div class="alert alert-success" role="status">ไม่มีเรื่องค้างในช่วงวันที่ที่เลือก</div>
+  }
+
+  <h2 class="h5">ผลตรวจรายวัน</h2>
+  <div class="card">
+    <div class="card-body p-0 table-responsive">
+      <table class="table align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col">เรื่องที่ตรวจ</th>
+            @for (d of dates(); track d) {
+              <th scope="col" class="text-center text-nowrap">{{ d | date: 'dd/MM' }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of data.checks; track c.key) {
+            <tr>
+              <th scope="row" class="fw-normal text-nowrap">{{ info[c.key].title }}</th>
+              @for (d of c.days; track d.date) {
+                <td class="text-center">
+                  @if (d.state === 'NOT_STARTED') {
+                    <span class="text-muted" title="ยังไม่เริ่ม">–</span>
+                  } @else {
+                    <span class="badge" [class]="stateCss(d.state)">{{ stateLabel(d.state) }}</span>
+                    @if (d.count) {
+                      <div class="small text-muted text-nowrap">
+                        {{ d.count | number }}@if (d.total !== null) {/{{ d.total | number }}}
+                      </div>
+                    }
+                  }
+                </td>
+              } @empty {
+                <td class="text-center" [attr.colspan]="dates().length || 1">
+                  <span class="badge" [class]="stateCss(c.state)">{{ stateLabel(c.state) }}</span>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="small text-muted mt-2">
+    ตัวเลขใต้ป้ายคือจำนวนรายการของวันนั้น (ต่อจำนวนทั้งหมด) · ตรวจเมื่อ {{ data.checkedAt | date: 'dd/MM/yyyy HH:mm' }}
+    · ผลตรวจเดิมใช้ซ้ำได้ไม่เกิน 1 นาที
+  </p>
+}
