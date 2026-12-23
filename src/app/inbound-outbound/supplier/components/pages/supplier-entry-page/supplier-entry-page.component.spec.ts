@@ -39,6 +39,10 @@ describe('SupplierEntryPageComponent', () => {
     fixture.detectChanges()
   })
 
+  it('caps the PO number at the API limit', () => {
+    expect(byId<HTMLInputElement>('entry-order-numb').maxLength).toBe(30)
+  })
+
   it('opens the booking page with the token in the query string', () => {
     api.createSession.and.returnValue(of({ token: 'abc', expiresAt: '' }))
     fill()

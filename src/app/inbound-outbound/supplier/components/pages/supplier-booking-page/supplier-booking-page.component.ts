@@ -9,11 +9,13 @@ import {
   COMP_LABEL,
   isWindowFull,
   MAX_EXTRA_ORDERS,
+  orderPaste,
   orderRefLabel,
   thaiDateLabel,
   viewForInfo,
   viewForLoadError,
 } from '../../../../shared/libs/supplier-booking.util';
+import { FIELD_MAX, noteCounter } from '../../../../shared/libs/field-limits';
 import { BOOKING_GONE_TEXT } from '../../../../shared/libs/po-booking.util';
 import { TCompType } from '../../../../shared/types/receiving.type';
 import {
@@ -39,6 +41,8 @@ export class SupplierBookingPageComponent {
   private readonly token = inject(ActivatedRoute).snapshot.queryParamMap.get('t') ?? ''
 
   readonly maxExtraOrders = MAX_EXTRA_ORDERS
+  readonly fieldMax = FIELD_MAX
+  readonly noteCounter = noteCounter
   readonly compLabel = COMP_LABEL
   readonly compTypes: TCompType[] = ['HU', 'DN']
   readonly sizeLabel = SIZE_LABEL
@@ -156,6 +160,13 @@ export class SupplierBookingPageComponent {
 
   patchExtra(id: number, patch: Partial<Pick<TExtraOrderRow, 'compType' | 'orderNumb'>>) {
     this.extraRows.update(rows => rows.map(r => r.id === id ? { ...r, ...patch } : r))
+  }
+
+  pasteExtra(id: number, event: ClipboardEvent) {
+    const pasted = orderPaste(event, this.extraRows(), id, () => this.nextRowId++)
+    if (!pasted) return
+    this.extraRows.set(pasted.rows)
+    if (pasted.message) this.error.set(pasted.message)
   }
 
   submit() {

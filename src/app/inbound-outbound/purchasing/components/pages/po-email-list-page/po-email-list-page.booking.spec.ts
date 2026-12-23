@@ -235,6 +235,46 @@ describe('PoEmailListPageComponent arrival memo', () => {
     expect(text('[data-test="booking-load-error"]')).toContain('ไม่พบใบสั่งซื้อ')
   })
 
+  const paste = async (sel: string, pasted: string) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', pasted)
+    q(sel)!.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }))
+    await settle()
+  }
+
+  it('caps free-text fields at the API limit and counts the note near it', async () => {
+    await openPanel([row()], info())
+    await click('[data-test="extra-add"]')
+
+    expect(q<HTMLInputElement>('[data-test="extra-numb-0"]')!.maxLength).toBe(30)
+    expect(q<HTMLTextAreaElement>('[data-test="booking-note"]')!.maxLength).toBe(500)
+    expect(q('[data-test="note-count"]')).toBeNull()
+    await type('[data-test="booking-note"]', 'x'.repeat(460))
+    expect(text('[data-test="note-count"]')).toBe('460/500')
+  })
+
+  it('splits pasted PO numbers into extra rows and posts each one', async () => {
+    await openPanel([row()], info())
+    await click('[data-test="extra-add"]')
+
+    await paste('[data-test="extra-numb-0"]', 'PO71, PO72\nPO73')
+    await click('[data-test="booking-submit"]')
+
+    const post = http.expectOne(BOOKING)
+    expect(post.request.body.extraOrders).toEqual(['PO71', 'PO72', 'PO73'].map(orderNumb => ({ compType: 'HU', orderNumb })))
+    await flush(post, { booking: current(), fallbackUsed: false }, { status: 201, statusText: 'Created' })
+  })
+
+  it('names the pasted PO numbers that did not fit', async () => {
+    await openPanel([row()], info())
+    await click('[data-test="extra-add"]')
+
+    await paste('[data-test="extra-numb-0"]', Array.from({ length: 31 }, (_, i) => 'P' + (i + 1)).join(' '))
+
+    expect(el().querySelectorAll('[data-test^="extra-numb-"]').length).toBe(30)
+    expect(text('[data-test="booking-error"]')).toContain('P31')
+  })
+
   describe('window choice', () => {
     const availabilityReq = () => http.expectOne(r => r.url === `${BOOKING}/availability`)
     const full2 = [availability[0], { ...availability[1], usedUnits: 10, remainingUnits: 0 }]

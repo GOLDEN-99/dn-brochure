@@ -38,7 +38,8 @@ src/app/inbound-outbound/
 │   └── services/supplier-booking-api.service.ts
 └── shared/
     ├── libs/receiving.util.ts           Labels, size preview, gate split, error text (pure, tested)
-    ├── libs/supplier-booking.util.ts    Page-state mapping, baht parsing, extra-PO cleaning (pure, tested)
+    ├── libs/supplier-booking.util.ts    Page-state mapping, baht parsing, extra-PO cleaning and paste (tested)
+    ├── libs/field-limits.ts             API length limits of the free-text fields, note counter
     ├── libs/po-email.util.ts            PO e-mail filter <-> URL query <-> API params, Thai labels (pure, tested)
     ├── libs/po-booking.util.ts          Arrival memo: default date, "no window" hint, POST body, status labels (pure, tested)
     └── types/receiving.type.ts, supplier.type.ts, po-email.type.ts, po-booking.type.ts
@@ -89,6 +90,13 @@ to the status only when there is no code.
 - `BOOKING_GONE` (or a code-less 404): show the message (`BOOKING_GONE_TEXT` when there is none) and re-read the booking.
 - Both re-reads go through `load(notice)` → `enter(info, notice)` on the panel and the supplier page, the same path as
   opening it, so there is one place that builds a fresh form. Do not patch the view from booking info anywhere else.
+
+## Free-text fields
+
+- Every free-text input takes its `maxlength` from `FIELD_MAX` (`shared/libs/field-limits.ts`), which mirrors the
+  API limits; never a literal in a template. Notes show `n/500` from 450 characters (`noteCounter`).
+- Pasting several PO numbers (comma, whitespace, newline, slash) into an extra-PO field fills one row each
+  (`orderPaste`), because `maxlength` would cut them into a wrong number. Numbers past 30 rows are named in the error.
 
 ## Rules for the supplier pages
 

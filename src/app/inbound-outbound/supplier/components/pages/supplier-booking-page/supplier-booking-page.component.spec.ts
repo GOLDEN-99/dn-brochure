@@ -166,6 +166,84 @@ describe('SupplierBookingPageComponent', () => {
     expect(fixture.componentInstance.windowId()).toBeNull()
   })
 
+  describe('field limits', () => {
+    const addRow = () => {
+      q('booking-extra-add')!.click()
+      fixture.detectChanges()
+    }
+    const paste = (id: string, text: string) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.setData('text/plain', text)
+      const event = new ClipboardEvent('paste', { clipboardData, cancelable: true })
+      q<HTMLInputElement>(id)!.dispatchEvent(event)
+      fixture.detectChanges()
+      return event
+    }
+    const numbers = () => Array.from(el().querySelectorAll<HTMLInputElement>('[data-testid^="booking-extra-numb-"]')).map(i => i.value)
+
+    it('caps every free-text field at the API limit', () => {
+      create()
+      addRow()
+      expect(q<HTMLInputElement>('booking-phone')!.maxLength).toBe(30)
+      expect(q<HTMLTextAreaElement>('booking-note')!.maxLength).toBe(500)
+      expect(q<HTMLInputElement>('booking-extra-numb-0')!.maxLength).toBe(30)
+    })
+
+    it('counts the note only within 50 characters of the limit', () => {
+      create()
+      type('booking-note', 'x'.repeat(449))
+      fixture.detectChanges()
+      expect(q('booking-note-count')).toBeNull()
+      type('booking-note', 'x'.repeat(450))
+      fixture.detectChanges()
+      expect(q('booking-note-count')!.textContent!.trim()).toBe('450/500')
+    })
+
+    it('splits several pasted PO numbers into rows of the same company', () => {
+      create()
+      addRow()
+      const comp = q<HTMLSelectElement>('booking-extra-comp-0')!
+      comp.value = 'DN'
+      comp.dispatchEvent(new Event('change'))
+
+      const event = paste('booking-extra-numb-0', ' D1, D2\nD3/D4 D5\r\n')
+
+      expect(event.defaultPrevented).toBeTrue()
+      expect(numbers()).toEqual(['D1', 'D2', 'D3', 'D4', 'D5'])
+      expect(fixture.componentInstance.extraRows().map(r => r.compType)).toEqual(['DN', 'DN', 'DN', 'DN', 'DN'])
+    })
+
+    it('keeps what was already typed as its own number', () => {
+      create()
+      addRow()
+      type('booking-extra-numb-0', 'PO10')
+      fixture.detectChanges()
+      const input = q<HTMLInputElement>('booking-extra-numb-0')!
+      input.setSelectionRange(4, 4)
+
+      paste('booking-extra-numb-0', 'PO11,PO12')
+
+      expect(numbers()).toEqual(['PO10', 'PO11', 'PO12'])
+    })
+
+    it('leaves the paste of one number to the browser', () => {
+      create()
+      addRow()
+      expect(paste('booking-extra-numb-0', 'PO77\n').defaultPrevented).toBeFalse()
+      expect(numbers()).toEqual([''])
+    })
+
+    it('stops at 30 rows and names the numbers it did not add', () => {
+      create()
+      addRow()
+      paste('booking-extra-numb-0', Array.from({ length: 32 }, (_, i) => 'P' + (i + 1)).join(','))
+
+      expect(numbers().length).toBe(30)
+      expect(numbers()[29]).toBe('P30')
+      expect(q('booking-error')!.textContent).toContain('P31, P32')
+    })
+  })
+
   describe('booked', () => {
     beforeEach(() => create('tok', of({ ...INFO, currentBooking: BOOKING })))
 

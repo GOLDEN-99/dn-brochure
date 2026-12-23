@@ -3,6 +3,7 @@ import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { debounceTime, distinctUntilChanged, of, switchMap } from 'rxjs';
 import { ReceivingApiService } from '../../../services/receiving-api.service';
 import { classifyBills, parseBillCount, SIZE_LABEL } from '../../../../shared/libs/receiving.util';
+import { FIELD_MAX, noteCounter } from '../../../../shared/libs/field-limits';
 import { TReceivingSettings, TSupplierHit, TWalkInDraft } from '../../../../shared/types/receiving.type';
 
 /**
@@ -22,6 +23,8 @@ export class WalkInCheckInFormComponent {
   readonly submitted = output<TWalkInDraft>()
 
   readonly sizeLabel = SIZE_LABEL
+  readonly fieldMax = FIELD_MAX
+  readonly noteCounter = noteCounter
 
   readonly supplierName = signal('')
   readonly picked = signal<TSupplierHit | null>(null)

@@ -49,6 +49,20 @@ describe('WalkInCheckInFormComponent', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('กรอกชื่อผู้ส่งสินค้า')
   })
 
+  it('caps free-text fields at the API limit and counts the note near it', () => {
+    const root = fixture.nativeElement as HTMLElement
+    const field = (id: string) => root.querySelector<HTMLInputElement>('#' + id)!
+    expect(field('walkin-supplier').maxLength).toBe(200)
+    expect(field('walkin-plate').maxLength).toBe(30)
+    expect(field('walkin-note').maxLength).toBe(500)
+    expect(root.querySelector('[data-testid="walkin-note-count"]')).toBeNull()
+
+    component.note.set('x'.repeat(450))
+    fixture.detectChanges()
+
+    expect(root.querySelector('[data-testid="walkin-note-count"]')!.textContent!.trim()).toBe('450/500')
+  })
+
   it('emits a trimmed free-text walk-in', () => {
     component.typeSupplier('  Zuellig  ')
     component.carriesDn.set(true)

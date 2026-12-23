@@ -107,6 +107,7 @@
               </select>
               <input class="form-control" autocomplete="off" [attr.aria-label]="'เลขที่ PO ที่ ' + (i + 2)"
                 [attr.data-test]="'extra-numb-' + i" [value]="row.orderNumb"
+                [attr.maxlength]="fieldMax.poNumber" (paste)="pasteExtra(row.id, $event)"
                 (input)="patchExtra(row.id, { orderNumb: $any($event.target).value })">
               <button type="button" class="btn btn-outline-danger" aria-label="ลบ PO นี้"
                 [attr.data-test]="'extra-remove-' + i" (click)="removeExtra(row.id)">&times;</button>
@@ -119,7 +120,10 @@
         <div>
           <label class="form-label" [for]="'booking-note-' + p.info.orderNumb">หมายเหตุ (ถ้ามี)</label>
           <textarea [id]="'booking-note-' + p.info.orderNumb" rows="2" class="form-control" data-test="booking-note"
-            [value]="note()" [disabled]="saving" (input)="note.set($any($event.target).value)"></textarea>
+            [attr.maxlength]="fieldMax.note" [value]="note()" [disabled]="saving" (input)="note.set($any($event.target).value)"></textarea>
+          @if (noteCounter(note()); as count) {
+            <div class="form-text text-end" data-test="note-count">{{ count }}</div>
+          }
         </div>
 
         @if (p.kind === 'form' && p.error) {
