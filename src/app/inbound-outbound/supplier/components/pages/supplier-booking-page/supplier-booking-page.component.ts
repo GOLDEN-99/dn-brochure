@@ -3,7 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { finalize } from 'rxjs';
 import { SupplierBookingApiService } from '../../../services/supplier-booking-api.service';
-import { apiErrorMessage, classifyBills, parseBillCount, SIZE_LABEL } from '../../../../shared/libs/receiving.util';
+import { apiErrorMessage, classifyBills, isRefusal, parseBillCount, SIZE_LABEL } from '../../../../shared/libs/receiving.util';
 import {
   cleanExtraOrders,
   COMP_LABEL,
@@ -14,6 +14,7 @@ import {
   viewForInfo,
   viewForLoadError,
 } from '../../../../shared/libs/supplier-booking.util';
+import { BOOKING_GONE_TEXT } from '../../../../shared/libs/po-booking.util';
 import { TCompType } from '../../../../shared/types/receiving.type';
 import {
   TExtraOrderRow,
@@ -91,22 +92,24 @@ export class SupplierBookingPageComponent {
     this.load()
   }
 
-  load() {
+  /** `notice` is why the booking is being read again (a refused cancel); it stays on the screen that follows. */
+  load(notice = '') {
     if (!this.token) return this.view.set({ kind: 'invalidLink' })
     this.view.set({ kind: 'loading' })
     this.api.getBooking(this.token).subscribe({
-      next: info => this.enter(info),
+      next: info => this.enter(info, notice),
       error: err => this.view.set(viewForLoadError(err)),
     })
   }
 
-  private enter(info: TSupplierBookingInfo) {
+  private enter(info: TSupplierBookingInfo, notice: string) {
     const next = viewForInfo(info)
     this.view.set(next)
     this.cancelArmed.set(false)
+    this.cancelError.set(next.kind === 'booked' ? notice : '')
     if (next.kind === 'form') {
       this.windowId.set(null)
-      this.error.set('')
+      this.error.set(notice)
       this.setDate(info.bookableFrom)
     }
   }
@@ -205,8 +208,10 @@ export class SupplierBookingPageComponent {
       error: (err: HttpErrorResponse) => {
         this.cancelArmed.set(false)
         if (err.status === 401) return this.view.set({ kind: 'invalidLink' })
-        this.cancelError.set(apiErrorMessage(err) ?? 'ยกเลิกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง')
-        if (err.status === 409) this.load()
+        if (isRefusal(err, 'BOOKING_GONE', 404)) return this.load(apiErrorMessage(err) ?? BOOKING_GONE_TEXT)
+        const message = apiErrorMessage(err) ?? 'ยกเลิกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
+        if (err.status === 409) return this.load(message)
+        this.cancelError.set(message)
       },
     })
   }

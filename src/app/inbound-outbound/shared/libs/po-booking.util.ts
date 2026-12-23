@@ -10,6 +10,7 @@ export const BOOK_FAILED_TEXT = 'จองไม่สำเร็จ กรุ�
 export const CANCEL_FAILED_TEXT = 'ยกเลิกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
 export const LOAD_BOOKING_FAILED_TEXT = 'โหลดข้อมูลการจองไม่สำเร็จ'
 export const PO_NOT_FOUND_TEXT = 'ไม่พบใบสั่งซื้อ'
+export const BOOKING_GONE_TEXT = 'การจองนี้ถูกยกเลิกไปแล้ว'
 export const WINDOW_REFUSED_TEXT = 'ช่วงเวลาที่เลือกไว้จองไม่ได้ (อาจเต็มแล้ว) กรุณาเลือกช่วงเวลาอีกครั้ง'
 
 /** A chosen window once the free units of `date` are known; `rows` null means they could not be read. */

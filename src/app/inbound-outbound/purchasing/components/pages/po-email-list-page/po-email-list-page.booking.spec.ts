@@ -327,6 +327,28 @@ describe('PoEmailListPageComponent arrival memo', () => {
       http.expectNone(`${BOOKING}/cancel`)
     })
 
+    const expectFreshForm = async (message: string) => {
+      await flush(http.expectOne(BOOKING), info())
+      await flush(http.expectOne(r => r.url === `${BOOKING}/availability`), availability)
+
+      expect(text('[data-test="booking-error"]')).toBe(message)
+      expect(q<HTMLInputElement>('[data-test="booking-date"]')!.value).toBe('2026-12-22')
+      expect(text('[data-test="window-hint"]')).toContain('22/12/2569')
+      expect(text('[data-test="window-2"]')).toContain('ว่าง 6')
+      expect(text('[data-test="open-booking"]')).toBe('จองคิว')
+    }
+
+    it('says so and starts a fresh form when the booking is already gone', async () => {
+      await cancelTwice()
+      await flush(http.expectOne(`${BOOKING}/cancel`), { error: 'ไม่มีการจองที่ใช้งานอยู่', code: 'BOOKING_GONE' }, { status: 404, statusText: 'Not Found' })
+      await expectFreshForm('ไม่มีการจองที่ใช้งานอยู่')
+    })
+
+    it('does the same for an old API that answers a bare 404', async () => {
+      await cancelTwice()
+      await flush(http.expectOne(`${BOOKING}/cancel`), null, { status: 404, statusText: 'Not Found' })
+      await expectFreshForm('การจองนี้ถูกยกเลิกไปแล้ว')
+    })
   })
 
   it('closes the panel with its button and gives every button an accessible name', async () => {

@@ -33,6 +33,9 @@
       <div class="alert alert-info mb-0" role="alert" data-test="booking-closed-po">
         ใบสั่งซื้อนี้ปิดแล้ว จึงไม่สามารถจองคิวได้
       </div>
+      @if (p.kind === 'form' && p.error) {
+        <div class="alert alert-danger mb-0" role="alert" data-test="booking-error">{{ p.error }}</div>
+      }
     } @else {
       <form class="d-grid gap-3" (submit)="$event.preventDefault(); submit()" novalidate>
         <div>

@@ -6,6 +6,7 @@ import { apiErrorMessage, classifyBills, isRefusal, parseBillCount, SIZE_LABEL }
 import {
   buildBookReq,
   BOOK_FAILED_TEXT,
+  BOOKING_GONE_TEXT,
   cancelBlockedText,
   CANCEL_FAILED_TEXT,
   canCancel,
@@ -103,22 +104,25 @@ export class PoBookingPanelComponent implements OnInit {
     this.load()
   }
 
-  load() {
+  /** `notice` is why the panel is being read again (a refused cancel); it stays on the screen that follows. */
+  load(notice: string | null = null) {
     const ref = this.po()
     this.panel.set({ kind: 'loading', ref })
     this.api.getBooking(ref.compType, ref.orderNumb).subscribe({
-      next: info => this.enter(info),
+      next: info => this.enter(info, notice),
       error: (err: HttpErrorResponse) => this.panel.set({
         kind: 'error',
         ref,
-        message: err.status === 404 ? PO_NOT_FOUND_TEXT : apiErrorMessage(err) ?? LOAD_BOOKING_FAILED_TEXT,
+        message: notice ?? (err.status === 404 ? PO_NOT_FOUND_TEXT : apiErrorMessage(err) ?? LOAD_BOOKING_FAILED_TEXT),
       }),
     })
   }
 
-  private enter(info: TPoBookingInfo) {
+  /** The one place the panel starts from booking info: the booking, or a fresh form with its default date. */
+  private enter(info: TPoBookingInfo, notice: string | null) {
     const next = panelForInfo(info)
-    this.panel.set(next)
+    if (next.kind === 'booked') this.panel.set({ ...next, cancelError: notice })
+    if (next.kind === 'form') this.panel.set({ ...next, error: notice })
     this.bookedChange.emit(next.kind === 'booked')
     if (next.kind === 'form') {
       this.windowChoice.set({ kind: 'auto' })
@@ -230,22 +234,12 @@ export class PoBookingPanelComponent implements OnInit {
       .subscribe({
         next: () => this.load(),
         error: (err: HttpErrorResponse) => {
-          this.panel.set({ ...p, cancel: 'idle', cancelError: apiErrorMessage(err) ?? CANCEL_FAILED_TEXT })
-          // 409: the truck checked in meanwhile, so what the screen showed is stale.
-          if (err.status === 409 || err.status === 404) this.reloadKeepingError(p, apiErrorMessage(err) ?? CANCEL_FAILED_TEXT)
+          if (isRefusal(err, 'BOOKING_GONE', 404)) return this.load(apiErrorMessage(err) ?? BOOKING_GONE_TEXT)
+          const message = apiErrorMessage(err) ?? CANCEL_FAILED_TEXT
+          // 409: the booking changed or the truck checked in, so what the screen showed is stale.
+          if (err.status === 409) return this.load(message)
+          this.panel.set({ ...p, cancel: 'idle', cancelError: message })
         },
       })
-  }
-
-  private reloadKeepingError(p: Extract<TPoBookingPanel, { kind: 'booked' }>, message: string) {
-    const ref = this.po()
-    this.api.getBooking(ref.compType, ref.orderNumb).subscribe({
-      next: info => {
-        const next = panelForInfo(info)
-        this.panel.set(next.kind === 'booked' ? { ...next, cancelError: message } : next)
-        this.bookedChange.emit(next.kind === 'booked')
-      },
-      error: () => this.panel.set({ ...p, cancel: 'idle', cancelError: message }),
-    })
   }
 }

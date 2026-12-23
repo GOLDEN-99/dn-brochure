@@ -204,6 +204,19 @@ describe('SupplierBookingPageComponent', () => {
       expect(api.cancel).toHaveBeenCalledTimes(1)
     })
 
+    it('says so and starts a fresh form when the booking is already gone', () => {
+      refuseCancel(404, { error: 'ไม่มีการจองที่ใช้งานอยู่', code: 'BOOKING_GONE' }, INFO)
+
+      expect(q('booking-confirmation')).toBeNull()
+      expect(q('booking-error')!.textContent).toContain('ไม่มีการจองที่ใช้งานอยู่')
+      expect(q<HTMLInputElement>('booking-date')!.value).toBe('2026-12-02')
+      expect(q('booking-window-2')).toBeTruthy()
+    })
+
+    it('does the same for an old API that answers a bare 404', () => {
+      refuseCancel(404, null, INFO)
+      expect(q('booking-error')!.textContent).toContain('การจองนี้ถูกยกเลิกไปแล้ว')
+    })
   })
 
   it('hides cancel once the truck has checked in', () => {
