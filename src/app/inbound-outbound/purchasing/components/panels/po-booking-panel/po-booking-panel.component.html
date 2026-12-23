@@ -136,11 +136,11 @@
 
   @if (p.kind === 'booked') {
     <div data-test="booking-booked">
-      @if (p.fallbackUsed) {
+      @if (p.saved?.fallbackUsed) {
         <div class="alert alert-warning" role="status" data-test="fallback-notice">
           {{ fallbackNotice(p.booking.visitDate, p.booking.windowLabel) }}
         </div>
-      } @else {
+      } @else if (p.saved) {
         <div class="alert alert-success" role="status">จองคิวเรียบร้อยแล้ว</div>
       }
       <dl class="mb-3">

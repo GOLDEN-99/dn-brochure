@@ -151,7 +151,7 @@ every fallback day full or PO already booked; 400 closed PO or bad input), `canc
   the PO row, one at a time (`bookingKey` on the page). The panel sticks to the viewport's left edge (`min(44rem, 100vw - 2rem)`) inside a
   `table-responsive` wrapper, so the page itself never scrolls sideways at phone width. A list reload closes it.
 - **One state signal.** `TPoBookingPanel` (closed | loading | error | form | saving | booked) in the panel component; the booked
-  state carries `fallbackUsed` and the cancel step (`idle | armed | sending`) and its error. Typed form fields (date, window, bill
+  state carries `saved` (this screen's own save, else null) and the cancel step (`idle | armed | sending`) and its error. Typed form fields (date, window, bill
   count, extra POs, note) are separate signals so a refusal leaves the form filled. Do not add booleans beside the union.
 - **The window choice is a union** (`TWindowChoice`: `auto` | `window` | `unset`), never a nullable id. `auto` ("no window") is
   only the initial state or an explicit press. A chosen window survives a date change while the new date has room for it
@@ -160,6 +160,8 @@ every fallback day full or PO already booked; 400 closed PO or bad input), `canc
 - **"No window" is the first and default choice** (`ไม่ระบุช่วงเวลา (ระบบจองช่วงสุดท้ายของวัน)`). It posts `windowId: null`. If the date is
   also the default (`bookableFrom + fallbackDaysAhead`, clamped to `bookableTo`) it posts `visitDate: null`, so the API applies its own
   fallback day; otherwise the chosen date. The hint under the choice (`noWindowHint`, only while `auto`) names the day and says a full day moves on, using `fallbackTries`.
+- **The success banner is for this screen's own save** (`saved` not null). A booking that was read, on open or after a
+  refused cancel, shows none.
 - **Fallback is announced.** `fallbackUsed: true` shows "ระบบเลือกช่วงเวลาให้: <date> <window>" (the system chose, not staff).
 - **The staff code** (`createdBy`, `cancelledBy`) is `OtherIncomeEmplAuthService.employee().emplCode`, like the board's `checkedInBy`; with no
   employee nothing is sent and the panel says so.

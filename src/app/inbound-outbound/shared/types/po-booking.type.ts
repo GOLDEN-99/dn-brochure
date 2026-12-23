@@ -61,8 +61,11 @@ export type TPoBookingPanel =
     kind: 'booked'
     info: TPoBookingInfo
     booking: TSupplierCurrentBooking
-    /** True right after the API chose the slot itself (no window picked, or the day was full). */
-    fallbackUsed: boolean
+    /**
+     * Set only right after this screen's own save; null for a booking that was read. `fallbackUsed`: the API
+     * chose the slot itself (no window picked, or the day was full).
+     */
+    saved: { fallbackUsed: boolean } | null
     cancel: TCancelStep
     cancelError: string | null
   }

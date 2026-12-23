@@ -190,6 +190,7 @@ describe('PoEmailListPageComponent arrival memo', () => {
     expect(text('[data-test="open-booking"]')).toBe('ดูการจอง')
     expect(text('[data-test="booked-date"]')).toBe('22/12/2569')
     expect(text('[data-test="booked-status"]')).toBe('จองแล้ว')
+    expect(text('[data-test="booking-booked"]')).not.toContain('จองคิวเรียบร้อยแล้ว')
     expect(text('[data-test="booked-orders"]')).toContain('HU PO2600001')
 
     await click('[data-test="booking-cancel"]')
@@ -335,6 +336,7 @@ describe('PoEmailListPageComponent arrival memo', () => {
       expect(text('[data-test="cancel-error"]')).toBe('การจองเปลี่ยนไปแล้ว')
       expect(text('[data-test="booked-date"]')).toBe('24/12/2569')
       expect(text('[data-test="booking-cancel"]')).toBe('ยกเลิกการจอง')
+      expect(text('[data-test="booking-booked"]')).not.toContain('จองคิวเรียบร้อยแล้ว')
       http.expectNone(`${BOOKING}/cancel`)
     })
 

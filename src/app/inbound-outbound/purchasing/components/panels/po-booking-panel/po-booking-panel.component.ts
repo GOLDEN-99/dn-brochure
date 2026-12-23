@@ -205,7 +205,7 @@ export class PoBookingPanelComponent implements OnInit {
     this.api.book(p.info.compType, p.info.orderNumb, built.req).subscribe({
       next: res => {
         this.panel.set({
-          kind: 'booked', info: p.info, booking: res.booking, fallbackUsed: res.fallbackUsed, cancel: 'idle', cancelError: null,
+          kind: 'booked', info: p.info, booking: res.booking, saved: { fallbackUsed: res.fallbackUsed }, cancel: 'idle', cancelError: null,
         })
         this.bookedChange.emit(true)
       },
