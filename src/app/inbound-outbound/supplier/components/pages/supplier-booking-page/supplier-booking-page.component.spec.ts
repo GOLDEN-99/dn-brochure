@@ -219,6 +219,21 @@ describe('SupplierBookingPageComponent', () => {
     })
   })
 
+  it('keeps the form filled when an extra PO is closed', () => {
+    create()
+    api.book.and.returnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { error: 'ใบสั่งซื้อ D7 ปิดแล้ว', code: 'PO_CLOSED' } })))
+    q('booking-window-2')!.click()
+    q('booking-extra-add')!.click()
+    fixture.detectChanges()
+    type('booking-extra-numb-0', 'D7')
+    q('booking-submit')!.click()
+    fixture.detectChanges()
+
+    expect(q('booking-error')!.textContent).toContain('ใบสั่งซื้อ D7 ปิดแล้ว')
+    expect(q<HTMLInputElement>('booking-extra-numb-0')!.value).toBe('D7')
+    expect(fixture.componentInstance.windowId()).toBe(2)
+  })
+
   it('hides cancel once the truck has checked in', () => {
     create('tok', of({ ...INFO, currentBooking: { ...BOOKING, status: 'WAITING' } }))
     expect(q('booking-confirmation')).toBeTruthy()

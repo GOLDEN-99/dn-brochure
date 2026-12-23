@@ -309,6 +309,17 @@ describe('PoEmailListPageComponent arrival memo', () => {
     })
   })
 
+  it('keeps the form filled when an extra PO is closed', async () => {
+    await openPanel([row()], info())
+    await click('[data-test="extra-add"]')
+    await type('[data-test="extra-numb-0"]', 'PO77')
+    await click('[data-test="booking-submit"]')
+    await flush(http.expectOne(BOOKING), { error: 'ใบสั่งซื้อ PO77 ปิดแล้ว', code: 'PO_CLOSED' }, { status: 400, statusText: 'Bad Request' })
+
+    expect(text('[data-test="booking-error"]')).toBe('ใบสั่งซื้อ PO77 ปิดแล้ว')
+    expect(q<HTMLInputElement>('[data-test="extra-numb-0"]')!.value).toBe('PO77')
+  })
+
   describe('cancel refused', () => {
     const cancelTwice = async () => {
       await openPanel([row({ booked: true })], info({ currentBooking: current() }))
