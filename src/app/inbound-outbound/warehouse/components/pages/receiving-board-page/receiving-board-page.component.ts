@@ -28,6 +28,7 @@ import {
   TVisit,
   TWalkInDraft,
 } from '../../../../shared/types/receiving.type';
+import { orderRefLabel } from '../../../../shared/libs/supplier-booking.util';
 
 /** Only one warehouse receives goods today; the code is the one seeded by the API's migration. */
 export const WAREHOUSE_CODE = 'BMS'
@@ -55,6 +56,7 @@ export class ReceivingBoardPageComponent {
   private readonly walkInForm = viewChild(WalkInCheckInFormComponent)
 
   readonly sizeLabel = SIZE_LABEL
+  readonly refLabel = orderRefLabel
   readonly punctualityLabel = PUNCTUALITY_LABEL
   readonly companiesLabel = companiesLabel
   readonly minutesLabel = minutesLabel

@@ -222,6 +222,38 @@ describe('ReceivingBoardPageComponent', () => {
     expect(component.busy()).toBeFalse()
   })
 
+  describe('expected trucks', () => {
+    const booked = (id: number, over: object) =>
+      visit(id, { source: 'BOOKED', status: 'BOOKED', queueNo: null, supplierName: 'DKSH', windowLabel: '13:00–15:00', ...over })
+    const rows = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="expected-truck"]'))
+      .map(e => e.textContent!.replace(/\s+/g, ' '))
+
+    it('tells two bookings of one supplier in one window apart', async () => {
+      await create(board({ expected: [
+        booked(4, {
+          orders: [{ compType: 'HU', orderNumb: 'PO1' }, { compType: 'DN', orderNumb: 'D7' }],
+          sizeClass: 'L', note: 'ส่งยาเย็น', createdBy: '4065',
+        }),
+        booked(5, { orders: [{ compType: 'HU', orderNumb: 'PO2' }], sizeClass: 'S', createdBy: null }),
+      ] }))
+
+      const [first, second] = rows()
+      expect(first).toContain('HU PO1')
+      expect(first).toContain('DN D7')
+      expect(first).toContain('ขนาดงาน ใหญ่')
+      expect(first).toContain('ส่งยาเย็น')
+      expect(first).toContain('จองโดย 4065')
+      expect(second).toContain('HU PO2')
+      expect(second).toContain('ขนาดงาน เล็ก')
+      expect(second).not.toContain('จองโดย')
+    })
+
+    it('says nothing about who booked when an old API omits it', async () => {
+      await create(board({ expected: [booked(4, {})] }))
+      expect(rows()[0]).not.toContain('จองโดย')
+    })
+  })
+
   describe('gate types', () => {
     const typedBoard = () => board({
       queue: [visit(2, { sizeClass: 'L', preferredGateType: 'LARGE', queuePosition: 1 })],

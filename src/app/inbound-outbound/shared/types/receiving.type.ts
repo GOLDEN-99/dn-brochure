@@ -84,6 +84,8 @@ export type TVisit = {
   unloadMinutes: number | null
   cancelReason: string | null
   orders: TVisitOrder[]
+  /** Staff code that booked it, or the API's marker for a supplier booking. Older API builds omit it. */
+  createdBy?: string | null
 }
 
 export type TGateBoard = {
