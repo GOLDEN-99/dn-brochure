@@ -212,14 +212,83 @@ describe('ReceivingBoardPageComponent', () => {
   it('shows the API refusal and still reloads the board', async () => {
     await create()
     api.assignGate.and.returnValue(throwError(() => new HttpErrorResponse({
-      status: 409, error: { error: 'visit was changed by someone else; reload the board' },
+      status: 409, error: { error: 'คิวนี้ถูกแก้ไขแล้ว' },
     })))
 
     component.assignGate(component.board()!.queue[0], component.free()[0])
 
-    expect(toast.danger).toHaveBeenCalledWith('visit was changed by someone else; reload the board')
+    expect(toast.danger).toHaveBeenCalledWith('คิวนี้ถูกแก้ไขแล้ว')
     expect(api.getBoard).toHaveBeenCalledTimes(2)
     expect(component.busy()).toBeFalse()
+  })
+
+  describe('expected trucks', () => {
+    const booked = (id: number, over: object) =>
+      visit(id, { source: 'BOOKED', status: 'BOOKED', queueNo: null, supplierName: 'DKSH', windowLabel: '13:00–15:00', ...over })
+    const rows = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('[data-testid="expected-truck"]'))
+      .map(e => e.textContent!.replace(/\s+/g, ' '))
+
+    it('tells two bookings of one supplier in one window apart', async () => {
+      await create(board({ expected: [
+        booked(4, {
+          orders: [{ compType: 'HU', orderNumb: 'PO1' }, { compType: 'DN', orderNumb: 'D7' }],
+          sizeClass: 'L', note: 'ส่งยาเย็น', createdBy: '4065',
+        }),
+        booked(5, { orders: [{ compType: 'HU', orderNumb: 'PO2' }], sizeClass: 'S', createdBy: null }),
+      ] }))
+
+      const [first, second] = rows()
+      expect(first).toContain('HU PO1')
+      expect(first).toContain('DN D7')
+      expect(first).toContain('ขนาดงาน ใหญ่')
+      expect(first).toContain('ส่งยาเย็น')
+      expect(first).toContain('จองโดย 4065')
+      expect(second).toContain('HU PO2')
+      expect(second).toContain('ขนาดงาน เล็ก')
+      expect(second).not.toContain('จองโดย')
+    })
+
+    it('says nothing about who booked when an old API omits it', async () => {
+      await create(board({ expected: [booked(4, {})] }))
+      expect(rows()[0]).not.toContain('จองโดย')
+    })
+  })
+
+  describe('refusal text', () => {
+    const refusal = async (message: string) => {
+      await create()
+      api.assignGate.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { error: message } })))
+      component.assignGate(component.board()!.queue[0], component.free()[0])
+      return toast.danger.calls.mostRecent().args[0] as string
+    }
+
+    for (const [english, thai] of [
+      ['visit is UNLOADING, only a WAITING visit can be sent to a gate', 'ไม่ได้รอเรียกแล้ว'],
+      ['gate 7 already has a truck; send force=true to double up', 'ประตู 7 มีรถอยู่แล้ว'],
+      ['visit was changed by someone else; reload the board', 'มีผู้อื่นแก้ไข'],
+    ]) {
+      it(`shows Thai for the old API text "${english}"`, async () => {
+        const shown = await refusal(english)
+        expect(shown).toContain(thai)
+        expect(shown).not.toMatch(/visit|gate|force/)
+      })
+    }
+
+    it('passes any other server text through', async () => {
+      expect(await refusal('ประตูนี้ปิดอยู่')).toBe('ประตูนี้ปิดอยู่')
+    })
+
+    it('after GATE_BUSY on a free gate, the reloaded board asks for confirmation and does not force', async () => {
+      await create()
+      api.assignGate.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { error: 'ประตูนี้มีรถแล้ว', code: 'GATE_BUSY' } })))
+      api.getBoard.and.returnValue(of(board({ gates: [gate(7, [visit(9, { status: 'UNLOADING', gateId: 7 })])] })))
+      component.assignGate(component.board()!.queue[0], component.free()[0])
+
+      component.assignGate(component.board()!.queue[0], component.occupied()[0])
+
+      expect(api.assignGate).toHaveBeenCalledTimes(1)
+      expect(component.isDoubleArmed(component.board()!.queue[0], component.occupied()[0])).toBeTrue()
+    })
   })
 
   describe('gate types', () => {

@@ -36,7 +36,8 @@ export class SupplierBookingApiService {
     return this.api.post<TSupplierCurrentBooking>(`${this.url}/booking`, req)
   }
 
-  cancel(token: string): Observable<void> {
-    return this.api.post<void>(`${this.url}/booking/cancel`, { token })
+  /** `visitId` is the booking on screen; the API refuses when the PO's active booking is a different one. */
+  cancel(token: string, visitId: number): Observable<void> {
+    return this.api.post<void>(`${this.url}/booking/cancel`, { token, visitId })
   }
 }

@@ -7,6 +7,7 @@ import { ReceivingApiService } from '../../../services/receiving-api.service';
 import { WalkInCheckInFormComponent } from '../../forms/walk-in-check-in-form/walk-in-check-in-form.component';
 import {
   apiErrorMessage,
+  boardRefusalText,
   buildTimeline,
   busyGates,
   companiesLabel,
@@ -28,6 +29,7 @@ import {
   TVisit,
   TWalkInDraft,
 } from '../../../../shared/types/receiving.type';
+import { orderRefLabel } from '../../../../shared/libs/supplier-booking.util';
 
 /** Only one warehouse receives goods today; the code is the one seeded by the API's migration. */
 export const WAREHOUSE_CODE = 'BMS'
@@ -55,6 +57,7 @@ export class ReceivingBoardPageComponent {
   private readonly walkInForm = viewChild(WalkInCheckInFormComponent)
 
   readonly sizeLabel = SIZE_LABEL
+  readonly refLabel = orderRefLabel
   readonly punctualityLabel = PUNCTUALITY_LABEL
   readonly companiesLabel = companiesLabel
   readonly minutesLabel = minutesLabel
@@ -206,7 +209,7 @@ export class ReceivingBoardPageComponent {
       }))
       .subscribe({
         next: visit => this.toast.success(message(visit)),
-        error: err => this.toast.danger(apiErrorMessage(err) ?? 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง'),
+        error: err => this.toast.danger(boardRefusalText(apiErrorMessage(err) ?? 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง')),
       })
   }
 }

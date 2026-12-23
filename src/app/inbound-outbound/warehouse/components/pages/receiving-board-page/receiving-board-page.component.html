@@ -128,12 +128,23 @@
           <div class="card-header fw-semibold">จองไว้วันนี้ ยังไม่มา ({{ b.expected.length }})</div>
           <ul class="list-group list-group-flush">
             @for (v of b.expected; track v.id) {
-              <li class="list-group-item">
+              <li class="list-group-item" data-testid="expected-truck">
                 <div class="d-flex justify-content-between gap-2">
                   <span class="fw-semibold">{{ v.supplierName }}</span>
-                  <span class="badge text-bg-light border">{{ v.windowLabel }}</span>
+                  <span class="badge text-bg-light border align-self-start">{{ v.windowLabel }}</span>
                 </div>
-                <div class="small text-muted mb-2">{{ companiesLabel(v) }} · ประมาณ {{ v.billCount }} บิล</div>
+                <div class="small text-muted">
+                  {{ companiesLabel(v) }} · ขนาดงาน {{ sizeLabel[v.sizeClass] }} · ประมาณ {{ v.billCount }} บิล
+                  @if (v.createdBy) { · จองโดย {{ v.createdBy === 'SUPPLIER' ? 'ซัพพลายเออร์' : v.createdBy }} }
+                </div>
+                <div class="d-flex flex-wrap gap-1 my-1">
+                  @for (o of v.orders; track refLabel(o)) {
+                    <span class="badge text-bg-light border fw-normal">{{ refLabel(o) }}</span>
+                  }
+                </div>
+                @if (v.note) {
+                  <div class="small text-break mb-1">{{ v.note }}</div>
+                }
                 <div class="input-group input-group-sm">
                   <span class="input-group-text">บิลจริง</span>
                   <input

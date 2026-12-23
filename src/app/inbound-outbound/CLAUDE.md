@@ -62,12 +62,30 @@ router backtracks into the gated route for `warehouse/...`).
 - **The timeline is a view, not a booking grid.** Bookings are per wide window; the 30-minute ruler
   only mirrors the Microsoft Bookings sheet staff used before. `buildTimeline` is pure and tested.
 - Cancel is two clicks as well. No modals on this screen.
-- Every write reloads the board, success or failure: a refusal (400/409 `{ error }`) means the
-  screen was stale. The board also refreshes every 30 s.
+- Every write reloads the board, success or failure: a refusal (400/404/409 `{ error, code }`, `code` null when uncoded) means the
+  screen was stale. The board also refreshes every 30 s. The server's Thai text is shown as is;
+  `boardRefusalText` translates only the three English texts an older API sends. After `GATE_BUSY` the
+  reloaded gate shows as occupied, so doubling takes the usual two presses; never force automatically.
+- An expected truck shows supplier, window, companies, size, bill estimate, every PO number
+  (`orderRefLabel`), the note, and `จองโดย <createdBy>` (nothing when the API sends none). Two bookings
+  of one supplier in one window must stay tellable apart.
 - The warehouse code `BMS` is a constant in the page (`WAREHOUSE_CODE`); there is one receiving
   warehouse. The size cut points come from `GET /config`, never hardcode them.
 - The supplier name is free text on purpose: a distributor truck (Zuellig, DKSH, DKLL) carries many
   vendor codes, and one truck can carry DN and HU bills together.
+
+## Refusals from the API
+
+Every refusal body is `{ error: string, code?: string | null }`; `error` is Thai text to show as is. Codes: `GATE_BUSY`,
+`VISIT_CHANGED`, `BOOKING_CHANGED`, `BOOKING_GONE`, `WINDOW_FULL`, `ORDER_ALREADY_BOOKED`, `PO_CLOSED`, `PO_NOT_FOUND`.
+An older API sends no code, so branch with `isRefusal(err, code, legacyStatus)` (`receiving.util.ts`), which falls back
+to the status only when there is no code.
+
+- **Cancel sends `visitId`**, the booking on screen (purchasing `{ cancelledBy, visitId }`, supplier `{ token, visitId }`).
+- `BOOKING_CHANGED` (or any 409): show the message and re-read the booking; nothing is cancelled.
+- `BOOKING_GONE` (or a code-less 404): show the message (`BOOKING_GONE_TEXT` when there is none) and re-read the booking.
+- Both re-reads go through `load(notice)` → `enter(info, notice)` on the panel and the supplier page, the same path as
+  opening it, so there is one place that builds a fresh form. Do not patch the view from booking info anywhere else.
 
 ## Rules for the supplier pages
 
@@ -124,7 +142,7 @@ Purchasing books a receiving window for one PO from its row. Contract (fixed, AP
 `${environment.oi}/inbound-outbound/po-emails/{compType}/{orderNumb}/booking`, segments encoded, errors `{ error }` in Thai.
 `PoEmailApiService`: `getBooking` (GET, `TSupplierBookingInfo` + `fallbackDaysAhead`, `fallbackTries`; `bookableFrom` is today for
 staff; 404 no such PO), `getAvailability` (GET `/availability?date=`), `book` (POST, 201 `{ booking, fallbackUsed }`; 409 window full,
-every fallback day full or PO already booked; 400 closed PO or bad input), `cancelBooking` (POST `/cancel` `{ cancelledBy }`, 204; 404 none, 409 truck checked in).
+every fallback day full or PO already booked; 400 closed PO or bad input), `cancelBooking` (POST `/cancel` `{ cancelledBy, visitId }`, 204; 404 none, 409 booking changed or truck checked in).
 
 - **Inline panel, no modal.** The "จองคิวรับ" cell is a button (จองคิว / ดูการจอง); it opens `app-po-booking-panel` in a row under
   the PO row, one at a time (`bookingKey` on the page). The panel sticks to the viewport's left edge (`min(44rem, 100vw - 2rem)`) inside a
@@ -132,17 +150,21 @@ every fallback day full or PO already booked; 400 closed PO or bad input), `canc
 - **One state signal.** `TPoBookingPanel` (closed | loading | error | form | saving | booked) in the panel component; the booked
   state carries `fallbackUsed` and the cancel step (`idle | armed | sending`) and its error. Typed form fields (date, window, bill
   count, extra POs, note) are separate signals so a refusal leaves the form filled. Do not add booleans beside the union.
+- **The window choice is a union** (`TWindowChoice`: `auto` | `window` | `unset`), never a nullable id. `auto` ("no window") is
+  only the initial state or an explicit press. A chosen window survives a date change while the new date has room for it
+  (`recheckWindowChoice`); when it is full or cannot be checked, or a save is refused with `WINDOW_FULL` (code-less 409),
+  the choice is `unset`: the reason shows above the windows and saving is blocked until staff pick again.
 - **"No window" is the first and default choice** (`ไม่ระบุช่วงเวลา (ระบบจองช่วงสุดท้ายของวัน)`). It posts `windowId: null`. If the date is
   also the default (`bookableFrom + fallbackDaysAhead`, clamped to `bookableTo`) it posts `visitDate: null`, so the API applies its own
-  fallback day; otherwise the chosen date. The hint under the choice (`noWindowHint`) names the day and says a full day moves on, using `fallbackTries`.
+  fallback day; otherwise the chosen date. The hint under the choice (`noWindowHint`, only while `auto`) names the day and says a full day moves on, using `fallbackTries`.
 - **Fallback is announced.** `fallbackUsed: true` shows "ระบบเลือกช่วงเวลาให้: <date> <window>" (the system chose, not staff).
 - **The staff code** (`createdBy`, `cancelledBy`) is `OtherIncomeEmplAuthService.employee().emplCode`, like the board's `checkedInBy`; with no
   employee nothing is sent and the panel says so.
-- **Real windows** come from `getAvailability` for the chosen date (reloaded when the date changes and after a 409); a full window is
+- **Real windows** come from `getAvailability` for the chosen date (reloaded when the date changes and after a `WINDOW_FULL`); a full window is
   disabled, the API still has the last word. Bill count and its size label reuse `parseBillCount` / `classifyBills` with the info's cut points;
   extra POs reuse `cleanExtraOrders`.
-- **Cancel is two clicks, only while status is BOOKED**; otherwise the button is disabled with the reason (`cancelBlockedText`). A 409/404 on
-  cancel re-reads the booking so the panel shows the truth. Changing a booking is cancel + book again.
+- **Cancel is two clicks, only while status is BOOKED**; otherwise the button is disabled with the reason (`cancelBlockedText`). Refusals follow
+  "Refusals from the API" above. Changing a booking is cancel + book again.
 - **The row flips without a list reload:** the panel emits `bookedChange(boolean)`; the page patches that row's `booked`.
 
 ## Not to be confused with

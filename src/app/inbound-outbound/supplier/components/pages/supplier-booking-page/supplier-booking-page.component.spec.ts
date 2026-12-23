@@ -179,9 +179,59 @@ describe('SupplierBookingPageComponent', () => {
       expect(q('booking-cancel')!.textContent).toContain('กดอีกครั้ง')
       q('booking-cancel')!.click()
       fixture.detectChanges()
-      expect(api.cancel).toHaveBeenCalledOnceWith('tok')
+      expect(api.cancel.calls.allArgs() as unknown as unknown[][]).toEqual([['tok', 9]])
       expect(q('booking-submit')).toBeTruthy()
     })
+  })
+
+  describe('cancel refused', () => {
+    const refuseCancel = (status: number, error: unknown, next: TSupplierBookingInfo) => {
+      create('tok', of({ ...INFO, currentBooking: BOOKING }))
+      api.cancel.and.returnValue(throwError(() => new HttpErrorResponse({ status, error })))
+      api.getBooking.and.returnValue(of(next))
+      q('booking-cancel')!.click()
+      fixture.detectChanges()
+      q('booking-cancel')!.click()
+      fixture.detectChanges()
+    }
+
+    it('shows the newer booking and cancels nothing when the booking changed', () => {
+      refuseCancel(409, { error: 'การจองเปลี่ยนไปแล้ว', code: 'BOOKING_CHANGED' },
+        { ...INFO, currentBooking: { ...BOOKING, visitId: 10, visitDate: '2026-12-05' } })
+
+      expect(q('booking-cancel-error')!.textContent).toContain('การจองเปลี่ยนไปแล้ว')
+      expect(q('booked-date')!.textContent).toContain('05/12/2569')
+      expect(api.cancel).toHaveBeenCalledTimes(1)
+    })
+
+    it('says so and starts a fresh form when the booking is already gone', () => {
+      refuseCancel(404, { error: 'ไม่มีการจองที่ใช้งานอยู่', code: 'BOOKING_GONE' }, INFO)
+
+      expect(q('booking-confirmation')).toBeNull()
+      expect(q('booking-error')!.textContent).toContain('ไม่มีการจองที่ใช้งานอยู่')
+      expect(q<HTMLInputElement>('booking-date')!.value).toBe('2026-12-02')
+      expect(q('booking-window-2')).toBeTruthy()
+    })
+
+    it('does the same for an old API that answers a bare 404', () => {
+      refuseCancel(404, null, INFO)
+      expect(q('booking-error')!.textContent).toContain('การจองนี้ถูกยกเลิกไปแล้ว')
+    })
+  })
+
+  it('keeps the form filled when an extra PO is closed', () => {
+    create()
+    api.book.and.returnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { error: 'ใบสั่งซื้อ D7 ปิดแล้ว', code: 'PO_CLOSED' } })))
+    q('booking-window-2')!.click()
+    q('booking-extra-add')!.click()
+    fixture.detectChanges()
+    type('booking-extra-numb-0', 'D7')
+    q('booking-submit')!.click()
+    fixture.detectChanges()
+
+    expect(q('booking-error')!.textContent).toContain('ใบสั่งซื้อ D7 ปิดแล้ว')
+    expect(q<HTMLInputElement>('booking-extra-numb-0')!.value).toBe('D7')
+    expect(fixture.componentInstance.windowId()).toBe(2)
   })
 
   it('hides cancel once the truck has checked in', () => {

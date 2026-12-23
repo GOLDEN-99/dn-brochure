@@ -28,6 +28,9 @@
       ใบสั่งซื้อ {{ v.info.compType }} {{ v.info.orderNumb }} ปิดแล้ว จึงไม่สามารถจองคิวได้
       หากมีข้อสงสัยกรุณาติดต่อฝ่ายจัดซื้อ
     </div>
+    @if (error()) {
+      <div class="alert alert-danger" role="alert" data-testid="booking-error">{{ error() }}</div>
+    }
   }
 
   @if (v.kind === 'form') {
