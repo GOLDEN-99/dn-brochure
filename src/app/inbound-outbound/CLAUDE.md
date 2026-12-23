@@ -62,6 +62,9 @@ router backtracks into the gated route for `warehouse/...`).
 - **The timeline is a view, not a booking grid.** Bookings are per wide window; the 30-minute ruler
   only mirrors the Microsoft Bookings sheet staff used before. `buildTimeline` is pure and tested.
 - Cancel is two clicks as well. No modals on this screen.
+- **Cancel sends `expectedStatus`** (`POST visits/{id}/cancel` `{ reason, expectedStatus }`): `BOOKED` from the
+  "not arrived" list, `WAITING` from the queue, so a screen that has not refreshed cannot cancel a truck another screen
+  checked in (409 `VISIT_CHANGED`). The armed state carries that status, so a truck that moved list is armed again.
 - Every write reloads the board, success or failure: a refusal (400/404/409 `{ error, code }`, `code` null when uncoded) means the
   screen was stale. The board also refreshes every 30 s. The server's Thai text is shown as is;
   `boardRefusalText` translates only the three English texts an older API sends. After `GATE_BUSY` the

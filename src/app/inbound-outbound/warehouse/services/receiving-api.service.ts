@@ -4,6 +4,7 @@ import { ApiService } from '../../../shared/services/api.service';
 import { environment } from '../../../../environments/environment';
 import {
   TBookedCheckInReq,
+  TCancellableStatus,
   TCompType,
   TReceivingBoard,
   TReceivingConfig,
@@ -44,8 +45,9 @@ export class ReceivingApiService {
     return this.api.post<TVisit>(`${this.url}/visits/${id}/finish`, {})
   }
 
-  cancel(id: number, reason: string | null): Observable<TVisit> {
-    return this.api.post<TVisit>(`${this.url}/visits/${id}/cancel`, { reason })
+  /** `expectedStatus` is the status on screen; the API answers 409 VISIT_CHANGED when the truck has moved on. */
+  cancel(id: number, reason: string | null, expectedStatus: TCancellableStatus): Observable<TVisit> {
+    return this.api.post<TVisit>(`${this.url}/visits/${id}/cancel`, { reason, expectedStatus })
   }
 
   /** Suppliers of both companies by name. A failed lookup is an empty list: the name can still be typed. */

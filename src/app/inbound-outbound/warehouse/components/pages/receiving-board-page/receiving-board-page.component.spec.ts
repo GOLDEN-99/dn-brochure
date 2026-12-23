@@ -201,12 +201,12 @@ describe('ReceivingBoardPageComponent', () => {
     api.cancel.and.returnValue(of(visit(1, { status: 'CANCELLED' })))
     const waiting = component.board()!.queue[1]
 
-    component.cancel(waiting)
+    component.cancel(waiting, 'WAITING')
     expect(api.cancel).not.toHaveBeenCalled()
-    expect(component.isCancelArmed(waiting)).toBeTrue()
+    expect(component.isCancelArmed(waiting, 'WAITING')).toBeTrue()
 
-    component.cancel(waiting)
-    expect(api.cancel).toHaveBeenCalledWith(1, null)
+    component.cancel(waiting, 'WAITING')
+    expect(api.cancel.calls.allArgs() as unknown as unknown[][]).toEqual([[1, null, 'WAITING']])
   })
 
   it('shows the API refusal and still reloads the board', async () => {
@@ -220,6 +220,57 @@ describe('ReceivingBoardPageComponent', () => {
     expect(toast.danger).toHaveBeenCalledWith('คิวนี้ถูกแก้ไขแล้ว')
     expect(api.getBoard).toHaveBeenCalledTimes(2)
     expect(component.busy()).toBeFalse()
+  })
+
+  describe('cancel sends the status on screen', () => {
+    const cancelButton = (supplier: string) => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('li'))
+      .find(li => li.textContent!.includes(supplier))!
+      .querySelectorAll('button')
+    const clickCancel = (supplier: string) => {
+      Array.from(cancelButton(supplier)).find(b => b.textContent!.includes('ยกเลิก'))!.click()
+      fixture.detectChanges()
+    }
+
+    for (const [list, supplier, id, status] of [
+      ['booked, not arrived', 'ผู้ส่ง 4', 4, 'BOOKED'],
+      ['queue', 'ผู้ส่ง 1', 1, 'WAITING'],
+    ] as const) {
+      it(`sends ${status} for a truck in the ${list} list`, async () => {
+        await create()
+        api.cancel.and.returnValue(of(visit(id, { status: 'CANCELLED' })))
+
+        clickCancel(supplier)
+        clickCancel(supplier)
+
+        expect(api.cancel.calls.allArgs() as unknown as unknown[][]).toEqual([[id, null, status]])
+      })
+    }
+
+    it('asks again when the truck checked in elsewhere between the two clicks', async () => {
+      await create()
+      api.cancel.and.returnValue(of(visit(4, { status: 'CANCELLED' })))
+      clickCancel('ผู้ส่ง 4')
+
+      api.getBoard.and.returnValue(of(board({ expected: [], queue: [visit(4, { source: 'BOOKED', queuePosition: 1 })] })))
+      component.load(true)
+      fixture.detectChanges()
+      clickCancel('ผู้ส่ง 4')
+
+      expect(api.cancel).not.toHaveBeenCalled()
+    })
+
+    it('shows the server text of VISIT_CHANGED and reloads', async () => {
+      await create()
+      api.cancel.and.returnValue(throwError(() => new HttpErrorResponse({
+        status: 409, error: { error: 'รถคันนี้เช็คอินแล้ว', code: 'VISIT_CHANGED' },
+      })))
+
+      clickCancel('ผู้ส่ง 4')
+      clickCancel('ผู้ส่ง 4')
+
+      expect(toast.danger).toHaveBeenCalledOnceWith('รถคันนี้เช็คอินแล้ว')
+      expect(api.getBoard).toHaveBeenCalledTimes(2)
+    })
   })
 
   describe('expected trucks', () => {
