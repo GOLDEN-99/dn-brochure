@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { OtherIncomeEmplAuthService } from '../../../../../other-income/shared/services/other-income-empl-auth.service';
-import { apiErrorMessage, classifyBills, parseBillCount, SIZE_LABEL } from '../../../../shared/libs/receiving.util';
+import { apiErrorMessage, classifyBills, isRefusal, parseBillCount, SIZE_LABEL } from '../../../../shared/libs/receiving.util';
 import {
   buildBookReq,
   BOOK_FAILED_TEXT,
@@ -18,10 +18,12 @@ import {
   NO_WINDOW_LABEL,
   panelForInfo,
   PO_NOT_FOUND_TEXT,
+  recheckWindowChoice,
   VISIT_STATUS_LABEL,
+  WINDOW_REFUSED_TEXT,
 } from '../../../../shared/libs/po-booking.util';
 import { isWindowFull, MAX_EXTRA_ORDERS, orderRefLabel, thaiDateLabel } from '../../../../shared/libs/supplier-booking.util';
-import { TPoBookingInfo, TPoBookingPanel, TPoRef } from '../../../../shared/types/po-booking.type';
+import { TPoBookingInfo, TPoBookingPanel, TPoRef, TWindowChoice } from '../../../../shared/types/po-booking.type';
 import { TCompType } from '../../../../shared/types/receiving.type';
 import { TExtraOrderRow, TSupplierAvailability } from '../../../../shared/types/supplier.type';
 import { PoEmailApiService } from '../../../services/po-email-api.service';
@@ -62,7 +64,7 @@ export class PoBookingPanelComponent implements OnInit {
   readonly panel = signal<TPoBookingPanel>({ kind: 'loading', ref: { compType: 'HU', orderNumb: '' } })
 
   readonly date = signal('')
-  readonly windowId = signal<number | null>(null)
+  readonly windowChoice = signal<TWindowChoice>({ kind: 'auto' })
   readonly billCount = signal('1')
   readonly extraRows = signal<TExtraOrderRow[]>([])
   readonly note = signal('')
@@ -94,7 +96,7 @@ export class PoBookingPanelComponent implements OnInit {
 
   readonly hint = computed(() => {
     const f = this.formView()
-    return f && this.windowId() === null ? noWindowHint(this.date(), f.info.fallbackTries) : null
+    return f && this.windowChoice().kind === 'auto' ? noWindowHint(this.date(), f.info.fallbackTries) : null
   })
 
   ngOnInit() {
@@ -119,7 +121,7 @@ export class PoBookingPanelComponent implements OnInit {
     this.panel.set(next)
     this.bookedChange.emit(next.kind === 'booked')
     if (next.kind === 'form') {
-      this.windowId.set(null)
+      this.windowChoice.set({ kind: 'auto' })
       this.billCount.set('1')
       this.extraRows.set([])
       this.note.set('')
@@ -133,14 +135,30 @@ export class PoBookingPanelComponent implements OnInit {
 
   private setDate(date: string) {
     this.date.set(date)
-    this.windowId.set(null)
+    this.loadAvailability(date)
+  }
+
+  private loadAvailability(date: string) {
     this.setAvailability({ kind: 'loading' })
     if (!date) return
     const ref = this.po()
     this.api.getAvailability(ref.compType, ref.orderNumb, date).subscribe({
-      next: rows => { if (this.date() === date) this.setAvailability({ kind: 'ready', rows }) },
-      error: () => { if (this.date() === date) this.setAvailability({ kind: 'failed' }) },
+      next: rows => {
+        if (this.date() !== date) return
+        this.setAvailability({ kind: 'ready', rows })
+        this.recheckChoice(rows, date)
+      },
+      error: () => {
+        if (this.date() !== date) return
+        this.setAvailability({ kind: 'failed' })
+        this.recheckChoice(null, date)
+      },
     })
+  }
+
+  private recheckChoice(rows: TSupplierAvailability[] | null, date: string) {
+    const windows = this.formView()?.info.windows ?? []
+    this.windowChoice.update(choice => recheckWindowChoice(choice, rows, windows, date))
   }
 
   private setAvailability(availability: { kind: 'loading' } | { kind: 'ready', rows: TSupplierAvailability[] } | { kind: 'failed' }) {
@@ -149,9 +167,9 @@ export class PoBookingPanelComponent implements OnInit {
 
   /** `null` is "no window": the first option, and the default. */
   pickWindow(id: number | null) {
-    if (id === null) return this.windowId.set(null)
+    if (id === null) return this.windowChoice.set({ kind: 'auto' })
     const c = this.choices().find(x => x.id === id)
-    if (c && !c.full) this.windowId.set(id)
+    if (c && !c.full) this.windowChoice.set({ kind: 'window', id })
   }
 
   addExtra() {
@@ -172,7 +190,7 @@ export class PoBookingPanelComponent implements OnInit {
     if (p.kind !== 'form') return
     const built = buildBookReq({
       date: this.date(),
-      windowId: this.windowId(),
+      window: this.windowChoice(),
       billCount: this.billCount(),
       extraRows: this.extraRows(),
       note: this.note(),
@@ -188,10 +206,13 @@ export class PoBookingPanelComponent implements OnInit {
         this.bookedChange.emit(true)
       },
       error: (err: HttpErrorResponse) => {
-        this.panel.set({ kind: 'form', info: p.info, availability: p.availability, error: apiErrorMessage(err) ?? BOOK_FAILED_TEXT })
-        if (err.status === 409) {
-          this.windowId.set(null)
-          this.setDate(this.date())
+        // availability may have arrived while saving, so keep the current one rather than the one at submit
+        const now = this.panel()
+        const availability = now.kind === 'saving' ? now.availability : p.availability
+        this.panel.set({ kind: 'form', info: p.info, availability, error: apiErrorMessage(err) ?? BOOK_FAILED_TEXT })
+        if (isRefusal(err, 'WINDOW_FULL', 409)) {
+          this.windowChoice.set({ kind: 'unset', reason: WINDOW_REFUSED_TEXT })
+          this.loadAvailability(this.date())
         }
       },
     })

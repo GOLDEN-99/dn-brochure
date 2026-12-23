@@ -169,6 +169,9 @@ describe('PoEmailListPageComponent arrival memo', () => {
     expect(q<HTMLInputElement>('[data-test="booking-bills"]')!.value).toBe('5')
     expect(q<HTMLTextAreaElement>('[data-test="booking-note"]')!.value).toBe('โน้ต')
     expect(text('[data-test="open-booking"]')).toBe('จองคิว')
+    // an old API sends no code: a 409 means the window filled, so nothing is chosen any more
+    expect(q('[data-test="window-none"]')!.getAttribute('aria-pressed')).toBe('false')
+    expect(q<HTMLButtonElement>('[data-test="booking-submit"]')!.disabled).toBeTrue()
   })
 
   it('does not post when the bill count is not a number', async () => {
@@ -229,6 +232,81 @@ describe('PoEmailListPageComponent arrival memo', () => {
     await flush(http.expectOne(BOOKING), { error: 'ไม่พบใบสั่งซื้อ' }, { status: 404, statusText: 'Not Found' })
 
     expect(text('[data-test="booking-load-error"]')).toContain('ไม่พบใบสั่งซื้อ')
+  })
+
+  describe('window choice', () => {
+    const availabilityReq = () => http.expectOne(r => r.url === `${BOOKING}/availability`)
+    const full2 = [availability[0], { ...availability[1], usedUnits: 10, remainingUnits: 0 }]
+    const pressed = (sel: string) => q(sel)!.getAttribute('aria-pressed')
+    const submit = () => q<HTMLButtonElement>('[data-test="booking-submit"]')!
+
+    const chooseWindow2 = async () => {
+      await openPanel([row()], info())
+      await click('[data-test="window-2"]')
+    }
+
+    it('keeps the chosen window when the new date still has room', async () => {
+      await chooseWindow2()
+      await type('[data-test="booking-date"]', '2026-12-28')
+      await flush(availabilityReq(), availability)
+
+      expect(pressed('[data-test="window-2"]')).toBe('true')
+      await click('[data-test="booking-submit"]')
+      const post = http.expectOne(BOOKING)
+      expect(post.request.body).toEqual(jasmine.objectContaining({ visitDate: '2026-12-28', windowId: 2 }))
+      await flush(post, { booking: current(), fallbackUsed: false }, { status: 201, statusText: 'Created' })
+    })
+
+    it('leaves nothing chosen when the new date has no room, until staff pick again', async () => {
+      await chooseWindow2()
+      await type('[data-test="booking-date"]', '2026-12-28')
+      await flush(availabilityReq(), full2)
+
+      expect(pressed('[data-test="window-none"]')).toBe('false')
+      expect(text('[data-test="window-unset"]')).toContain('13:00-17:00')
+      expect(q('[data-test="window-hint"]')).toBeNull()
+      expect(submit().disabled).toBeTrue()
+      await click('[data-test="booking-submit"]')
+      http.expectNone(BOOKING)
+
+      await click('[data-test="window-none"]')
+      expect(q('[data-test="window-unset"]')).toBeNull()
+      await click('[data-test="booking-submit"]')
+      const post = http.expectOne(BOOKING)
+      expect(post.request.body).toEqual(jasmine.objectContaining({ visitDate: '2026-12-28', windowId: null }))
+      await flush(post, { booking: current(), fallbackUsed: true }, { status: 201, statusText: 'Created' })
+    })
+
+    it('leaves nothing chosen when the new date cannot be checked', async () => {
+      await chooseWindow2()
+      await type('[data-test="booking-date"]', '2026-12-28')
+      await flush(availabilityReq(), null, { status: 500, statusText: 'Server Error' })
+
+      expect(q('[data-test="window-unset"]')).not.toBeNull()
+      expect(submit().disabled).toBeTrue()
+    })
+
+    it('never books "no window" by itself after a WINDOW_FULL refusal', async () => {
+      await chooseWindow2()
+      await click('[data-test="booking-submit"]')
+      await flush(http.expectOne(BOOKING), { error: 'ช่วงเวลานี้เต็มแล้ว', code: 'WINDOW_FULL' }, { status: 409, statusText: 'Conflict' })
+      await flush(availabilityReq(), full2)
+
+      expect(pressed('[data-test="window-none"]')).toBe('false')
+      expect(q('[data-test="window-unset"]')).not.toBeNull()
+      await click('[data-test="booking-submit"]')
+      http.expectNone(BOOKING)
+    })
+
+    it('keeps the chosen window on a refusal that is not about the window', async () => {
+      await chooseWindow2()
+      await click('[data-test="booking-submit"]')
+      await flush(http.expectOne(BOOKING), { error: 'PO นี้มีการจองอยู่แล้ว', code: 'ORDER_ALREADY_BOOKED' }, { status: 409, statusText: 'Conflict' })
+
+      expect(text('[data-test="booking-error"]')).toBe('PO นี้มีการจองอยู่แล้ว')
+      expect(pressed('[data-test="window-2"]')).toBe('true')
+      expect(submit().disabled).toBeFalse()
+    })
   })
 
   it('closes the panel with its button and gives every button an accessible name', async () => {

@@ -37,6 +37,15 @@ export type TAvailabilityState =
   | { kind: 'ready', rows: TSupplierAvailability[] }
   | { kind: 'failed' }
 
+/**
+ * The window staff chose. `auto` ("no window": the API picks the last one of the day) is only the initial
+ * state or an explicit press; `unset` is a chosen window that stopped being usable and blocks saving.
+ */
+export type TWindowChoice =
+  | { kind: 'auto' }
+  | { kind: 'window', id: number }
+  | { kind: 'unset', reason: string }
+
 /** Where the cancel button of a booked PO is: not touched, waiting for the second click, or sent. */
 export type TCancelStep = 'idle' | 'armed' | 'sending'
 
@@ -59,7 +68,7 @@ export type TPoBookingPanel =
 
 export type TPoBookingForm = {
   date: string
-  windowId: number | null
+  window: TWindowChoice
   billCount: string
   extraRows: TExtraOrderRow[]
   note: string

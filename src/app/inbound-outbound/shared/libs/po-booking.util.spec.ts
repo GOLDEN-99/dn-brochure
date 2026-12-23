@@ -7,6 +7,7 @@ import {
   fallbackNotice,
   noWindowHint,
   panelForInfo,
+  recheckWindowChoice,
 } from './po-booking.util';
 import { TPoBookingInfo } from '../types/po-booking.type';
 
@@ -18,7 +19,8 @@ const info = (over: Partial<TPoBookingInfo> = {}): TPoBookingInfo => ({
   ...over,
 })
 
-const form = (over = {}) => ({ date: '2026-12-22', windowId: null, billCount: '1', extraRows: [], note: '', ...over })
+const window2 = { kind: 'window' as const, id: 2 }
+const form = (over = {}) => ({ date: '2026-12-22', window: { kind: 'auto' as const }, billCount: '1', extraRows: [], note: '', ...over })
 
 describe('po-booking.util', () => {
   it('adds days across a month and a year end', () => {
@@ -56,7 +58,7 @@ describe('po-booking.util', () => {
     it('sends the date when it differs from the default, or when a window is chosen', () => {
       const other = buildBookReq(form({ date: '2026-12-30' }), info(), '4065')
       expect(other.ok && other.req.visitDate).toBe('2026-12-30')
-      const withWindow = buildBookReq(form({ windowId: 2 }), info(), '4065')
+      const withWindow = buildBookReq(form({ window: window2 }), info(), '4065')
       expect(withWindow.ok && withWindow.req.visitDate).toBe('2026-12-22')
       expect(withWindow.ok && withWindow.req.windowId).toBe(2)
     })
@@ -73,9 +75,23 @@ describe('po-booking.util', () => {
     it('refuses a bad bill count, a repeated PO, a missing date for a window and a missing employee', () => {
       expect(buildBookReq(form({ billCount: '0' }), info(), '4065').ok).toBeFalse()
       expect(buildBookReq(form({ extraRows: [{ id: 1, compType: 'HU', orderNumb: 'PO1' }] }), info(), '4065').ok).toBeFalse()
-      expect(buildBookReq(form({ windowId: 2, date: '' }), info(), '4065').ok).toBeFalse()
+      expect(buildBookReq(form({ window: window2, date: '' }), info(), '4065').ok).toBeFalse()
       expect(buildBookReq(form(), info(), null).ok).toBeFalse()
     })
+  })
+
+  it('keeps a chosen window only while the date has room for it', () => {
+    const windows = [{ id: 2, label: '13:00-17:00', startMinute: 780, endMinute: 1020 }]
+    const free = [{ windowId: 2, label: '13:00-17:00', capacityUnits: 10, usedUnits: 4, remainingUnits: 6 }]
+    expect(recheckWindowChoice(window2, free, windows, '2026-12-28')).toEqual(window2)
+    for (const rows of [[{ ...free[0], remainingUnits: 0 }], [], null]) {
+      expect(recheckWindowChoice(window2, rows, windows, '2026-12-28').kind).toBe('unset')
+    }
+    expect(recheckWindowChoice({ kind: 'auto' }, [], windows, '2026-12-28')).toEqual({ kind: 'auto' })
+  })
+
+  it('refuses to build a request while no window choice is made', () => {
+    expect(buildBookReq(form({ window: { kind: 'unset', reason: 'เต็มแล้ว' } }), info(), '4065')).toEqual({ ok: false, message: 'เต็มแล้ว' })
   })
 
   it('opens the booked view for a PO with an active booking, the form otherwise', () => {

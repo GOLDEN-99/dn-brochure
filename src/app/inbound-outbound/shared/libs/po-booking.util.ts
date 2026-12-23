@@ -1,8 +1,8 @@
 import { parseBillCount } from './receiving.util';
-import { cleanExtraOrders, thaiDateLabel } from './supplier-booking.util';
+import { cleanExtraOrders, isWindowFull, thaiDateLabel } from './supplier-booking.util';
 import { TVisitStatus } from '../types/receiving.type';
-import { TSupplierBookingInfo } from '../types/supplier.type';
-import { TPoBookingForm, TPoBookingInfo, TPoBookReqResult, TPoBookingPanel } from '../types/po-booking.type';
+import { TSupplierAvailability, TSupplierBookingInfo, TSupplierWindow } from '../types/supplier.type';
+import { TPoBookingForm, TPoBookingInfo, TPoBookReqResult, TPoBookingPanel, TWindowChoice } from '../types/po-booking.type';
 
 export const NO_WINDOW_LABEL = 'ไม่ระบุช่วงเวลา (ระบบจองช่วงสุดท้ายของวัน)'
 export const NO_EMPLOYEE_TEXT = 'ไม่พบรหัสพนักงาน กรุณาเข้าสู่ระบบอีกครั้ง'
@@ -10,6 +10,22 @@ export const BOOK_FAILED_TEXT = 'จองไม่สำเร็จ กรุ�
 export const CANCEL_FAILED_TEXT = 'ยกเลิกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
 export const LOAD_BOOKING_FAILED_TEXT = 'โหลดข้อมูลการจองไม่สำเร็จ'
 export const PO_NOT_FOUND_TEXT = 'ไม่พบใบสั่งซื้อ'
+export const WINDOW_REFUSED_TEXT = 'ช่วงเวลาที่เลือกไว้จองไม่ได้ (อาจเต็มแล้ว) กรุณาเลือกช่วงเวลาอีกครั้ง'
+
+/** A chosen window once the free units of `date` are known; `rows` null means they could not be read. */
+export function recheckWindowChoice(
+  choice: TWindowChoice,
+  rows: TSupplierAvailability[] | null,
+  windows: TSupplierWindow[],
+  date: string,
+): TWindowChoice {
+  if (choice.kind !== 'window') return choice
+  const day = thaiDateLabel(date)
+  if (!rows) return { kind: 'unset', reason: `ตรวจสอบช่วงเวลาว่างของวันที่ ${day} ไม่สำเร็จ กรุณาเลือกช่วงเวลาใหม่` }
+  if (!isWindowFull(rows.find(r => r.windowId === choice.id))) return choice
+  const label = windows.find(w => w.id === choice.id)?.label ?? ''
+  return { kind: 'unset', reason: `ช่วง ${label} ของวันที่ ${day} เต็มแล้ว กรุณาเลือกช่วงเวลาใหม่` }
+}
 
 export const VISIT_STATUS_LABEL: Record<TVisitStatus, string> = {
   BOOKED: 'จองแล้ว',
@@ -57,17 +73,19 @@ export function buildBookReq(
   createdBy: string | null,
 ): TPoBookReqResult {
   if (!createdBy) return { ok: false, message: NO_EMPLOYEE_TEXT }
-  if (form.windowId !== null && !form.date) return { ok: false, message: 'เลือกวันที่จะนำสินค้ามาส่ง' }
+  if (form.window.kind === 'unset') return { ok: false, message: form.window.reason }
+  const windowId = form.window.kind === 'window' ? form.window.id : null
+  if (windowId !== null && !form.date) return { ok: false, message: 'เลือกวันที่จะนำสินค้ามาส่ง' }
   const billCount = parseBillCount(form.billCount)
   if (billCount === null) return { ok: false, message: 'กรอกจำนวนบิลเป็นตัวเลข 1–200' }
   const extra = cleanExtraOrders(form.extraRows, { compType: info.compType, orderNumb: info.orderNumb })
   if (!extra.ok) return { ok: false, message: extra.message }
-  const useDefaultDate = form.windowId === null && (!form.date || form.date === defaultVisitDate(info))
+  const useDefaultDate = windowId === null && (!form.date || form.date === defaultVisitDate(info))
   return {
     ok: true,
     req: {
       visitDate: useDefaultDate ? null : form.date,
-      windowId: form.windowId,
+      windowId,
       billCount,
       extraOrders: extra.orders.length ? extra.orders : null,
       note: form.note.trim() || null,

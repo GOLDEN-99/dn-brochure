@@ -22,6 +22,19 @@ export function apiErrorMessage(err: unknown): string | null {
   return typeof body.error === 'string' && body.error ? body.error : null
 }
 
+/** The `code` of a refusal; null from an API that sends none. */
+export function apiErrorCode(err: unknown): string | null {
+  const body = (err as HttpErrorResponse | undefined)?.error as { code?: unknown } | string | null | undefined
+  if (!body || typeof body === 'string') return null
+  return typeof body.code === 'string' && body.code ? body.code : null
+}
+
+/** True for a refusal with this code, or, from an API that sends no code, with the status it used to mean. */
+export function isRefusal(err: unknown, code: string, legacyStatus: number): boolean {
+  const sent = apiErrorCode(err)
+  return sent ? sent === code : (err as HttpErrorResponse | undefined)?.status === legacyStatus
+}
+
 /** Same cut points the API applies (`ReceivingRules.Classify`), for the form's live preview only. */
 export function classifyBills(billCount: number, settings: Pick<TReceivingSettings, 'sizeMMinBills' | 'sizeLMinBills'>): TSizeClass {
   if (billCount >= settings.sizeLMinBills) return 'L'
