@@ -7,6 +7,7 @@ import { ReceivingApiService } from '../../../services/receiving-api.service';
 import { WalkInCheckInFormComponent } from '../../forms/walk-in-check-in-form/walk-in-check-in-form.component';
 import {
   apiErrorMessage,
+  boardRefusalText,
   buildTimeline,
   busyGates,
   companiesLabel,
@@ -208,7 +209,7 @@ export class ReceivingBoardPageComponent {
       }))
       .subscribe({
         next: visit => this.toast.success(message(visit)),
-        error: err => this.toast.danger(apiErrorMessage(err) ?? 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง'),
+        error: err => this.toast.danger(boardRefusalText(apiErrorMessage(err) ?? 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง')),
       })
   }
 }

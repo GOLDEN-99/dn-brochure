@@ -35,6 +35,21 @@ export function isRefusal(err: unknown, code: string, legacyStatus: number): boo
   return sent ? sent === code : (err as HttpErrorResponse | undefined)?.status === legacyStatus
 }
 
+/** English refusals an older API sends to the board; staff must never see them. */
+const LEGACY_BOARD_REFUSALS: [RegExp, (match: RegExpExecArray) => string][] = [
+  [/^visit is \w+, only a WAITING visit can be sent to a gate$/, () => 'รถคันนี้ไม่ได้รอเรียกแล้ว จึงส่งเข้าประตูไม่ได้'],
+  [/^gate (.+) already has a truck; send force=true to double up$/, m => `ประตู ${m[1]} มีรถอยู่แล้ว ถ้าต้องการให้ซ้อนคัน ให้กดประตูนั้นอีกครั้งแล้วยืนยัน`],
+  [/^visit was changed by someone else; reload the board$/, () => 'มีผู้อื่นแก้ไขรายการนี้แล้ว กรุณาตรวจสอบกระดานล่าสุดแล้วทำรายการอีกครั้ง'],
+]
+
+export function boardRefusalText(message: string): string {
+  for (const [pattern, thai] of LEGACY_BOARD_REFUSALS) {
+    const match = pattern.exec(message)
+    if (match) return thai(match)
+  }
+  return message
+}
+
 /** Same cut points the API applies (`ReceivingRules.Classify`), for the form's live preview only. */
 export function classifyBills(billCount: number, settings: Pick<TReceivingSettings, 'sizeMMinBills' | 'sizeLMinBills'>): TSizeClass {
   if (billCount >= settings.sizeLMinBills) return 'L'
