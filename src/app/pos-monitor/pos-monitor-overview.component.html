@@ -41,7 +41,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (c of data.checks; track c.key) {
+          @for (c of checks(); track c.key) {
             <tr>
               <th scope="row" class="fw-normal text-nowrap">{{ info[c.key].title }}</th>
               @for (d of c.days; track d.date) {

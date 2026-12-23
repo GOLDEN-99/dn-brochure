@@ -1,11 +1,11 @@
 // other-income-api `/pos-monitor` (docs/pos-monitor.md there). Dates arrive as ISO text.
 
 export type TPosMonitorCheckKey =
-  | 'APP_MIX' | 'LOT_GAP' | 'MEMBER_TYPE' | 'CLOSE' | 'CRM_SEND' | 'ETAX_SEND' | 'TILL' | 'OFFLINE'
+  | 'APP_MIX' | 'LOT_GAP' | 'TRANSFER' | 'MEMBER_TYPE' | 'CLOSE' | 'CRM_SEND' | 'ETAX_SEND' | 'TILL' | 'OFFLINE'
 
 export type TPosMonitorState = 'OK' | 'WARN' | 'PROBLEM' | 'UNKNOWN' | 'FIXED' | 'NOT_STARTED'
 export type TPosMonitorProgram = 'DrugPOSApp' | 'DrugFront'
-export type TPosMonitorTab = 'overview' | 'usage' | 'lots' | 'close'
+export type TPosMonitorTab = 'overview' | 'usage' | 'lots' | 'transfer' | 'close'
 
 /** What every request carries. A new object, even with the same values, loads again. */
 export type TPosMonitorScope = {
@@ -70,6 +70,9 @@ export type TPosMonitorLotGood = {
   /** lotSum - onhand */
   gap: number
   drugFrontUnits: number
+  /** What transfers with no lot add to the gap: out is positive, in is negative. Absent from an API older than /transfers. */
+  transferUnits?: number
+  transferDocs?: string[]
   plan: 'FIX' | 'REVIEW'
   reason: string
 }
@@ -94,6 +97,24 @@ export type TPosMonitorLots = {
   ledgerMismatch: number
   goods: TPosMonitorLotGood[]
   fixes: TPosMonitorLotFix[]
+}
+
+export type TPosMonitorTransferStatus =
+  | 'DONE' | 'IN_TRANSIT' | 'NO_RECEIVER' | 'LOST' | 'SENT_TWICE' | 'OUT_NO_LOT' | 'WAIT_LOT' | 'LOT_FIXED'
+
+export type TPosMonitorTransfer = {
+  requNumb: string
+  /** Seen from the branch on screen. */
+  direction: 'OUT' | 'IN'
+  otherBranch: string | null
+  otherName: string | null
+  at: string
+  /** The program that sent it. */
+  program: TPosMonitorProgram
+  status: TPosMonitorTransferStatus
+  state: TPosMonitorState
+  /** Empty when the stock never moved at this branch. */
+  goods: { goodCode: string; goodName: string | null; qty: number; missingLots: number }[]
 }
 
 export type TPosMonitorBigReturn = {
