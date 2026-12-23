@@ -135,7 +135,7 @@
                 </div>
                 <div class="small text-muted">
                   {{ companiesLabel(v) }} · ขนาดงาน {{ sizeLabel[v.sizeClass] }} · ประมาณ {{ v.billCount }} บิล
-                  @if (v.createdBy) { · จองโดย {{ v.createdBy }} }
+                  @if (v.createdBy) { · จองโดย {{ v.createdBy === 'SUPPLIER' ? 'ซัพพลายเออร์' : v.createdBy }} }
                 </div>
                 <div class="d-flex flex-wrap gap-1 my-1">
                   @for (o of v.orders; track refLabel(o)) {
