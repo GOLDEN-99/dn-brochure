@@ -273,6 +273,48 @@ describe('ReceivingBoardPageComponent', () => {
     })
   })
 
+  describe('check-in the server could not save', () => {
+    for (const [status, code, message] of [
+      [503, 'BUSY_RETRY', 'ระบบกำลังบันทึกรายการอื่นอยู่ กรุณาลองอีกครั้ง'],
+      [500, 'INTERNAL', 'เกิดข้อผิดพลาดในระบบ กรุณาลองอีกครั้ง'],
+    ] as const) {
+      const failure = () => throwError(() => new HttpErrorResponse({ status, error: { error: message, code } }))
+
+      it(`${code}: keeps the booked truck's bill count and can be pressed again`, async () => {
+        await create()
+        api.checkInBooked.and.returnValue(failure())
+        const booked = component.board()!.expected[0]
+        component.setArrivalBills(booked, '8')
+
+        component.checkInBooked(booked)
+        fixture.detectChanges()
+
+        expect(toast.danger).toHaveBeenCalledOnceWith(message)
+        const row = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="expected-truck"]')!
+        expect(row.querySelector('input')!.value).toBe('8')
+        expect(row.querySelector('button')!.disabled).toBeFalse()
+      })
+
+      it(`${code}: keeps the walk-in form filled and can be pressed again`, async () => {
+        await create()
+        api.checkInWalkIn.and.returnValue(failure())
+        const root = fixture.nativeElement as HTMLElement
+        const name = root.querySelector<HTMLInputElement>('#walkin-supplier')!
+        name.value = 'DKSH'
+        name.dispatchEvent(new Event('input'))
+        root.querySelector<HTMLInputElement>('#walkin-dn')!.click()
+        const submit = root.querySelector<HTMLButtonElement>('receiving-walk-in-check-in-form button[type="submit"]')!
+
+        submit.click()
+        fixture.detectChanges()
+
+        expect(toast.danger).toHaveBeenCalledOnceWith(message)
+        expect(name.value).toBe('DKSH')
+        expect(submit.disabled).toBeFalse()
+      })
+    }
+  })
+
   describe('expected trucks', () => {
     const booked = (id: number, over: object) =>
       visit(id, { source: 'BOOKED', status: 'BOOKED', queueNo: null, supplierName: 'DKSH', windowLabel: '13:00–15:00', ...over })

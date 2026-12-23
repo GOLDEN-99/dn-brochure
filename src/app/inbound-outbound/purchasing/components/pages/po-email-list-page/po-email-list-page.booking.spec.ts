@@ -275,6 +275,24 @@ describe('PoEmailListPageComponent arrival memo', () => {
     expect(text('[data-test="booking-error"]')).toContain('P31')
   })
 
+  for (const [status, code, message] of [
+    [503, 'BUSY_RETRY', 'ระบบกำลังบันทึกรายการอื่นอยู่ กรุณาลองอีกครั้ง'],
+    [500, 'INTERNAL', 'เกิดข้อผิดพลาดในระบบ กรุณาลองอีกครั้ง'],
+  ] as const) {
+    it(`${code} on save shows the server text, keeps the form and can be pressed again`, async () => {
+      await openPanel([row()], info())
+      await click('[data-test="window-2"]')
+      await type('[data-test="booking-note"]', 'โน้ต')
+      await click('[data-test="booking-submit"]')
+      await flush(http.expectOne(BOOKING), { error: message, code }, { status, statusText: 'Error' })
+
+      expect(text('[data-test="booking-error"]')).toBe(message)
+      expect(q<HTMLTextAreaElement>('[data-test="booking-note"]')!.value).toBe('โน้ต')
+      expect(q('[data-test="window-2"]')!.getAttribute('aria-pressed')).toBe('true')
+      expect(q<HTMLButtonElement>('[data-test="booking-submit"]')!.disabled).toBeFalse()
+    })
+  }
+
   describe('window choice', () => {
     const availabilityReq = () => http.expectOne(r => r.url === `${BOOKING}/availability`)
     const full2 = [availability[0], { ...availability[1], usedUnits: 10, remainingUnits: 0 }]

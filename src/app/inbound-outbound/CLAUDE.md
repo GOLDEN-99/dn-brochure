@@ -81,7 +81,9 @@ router backtracks into the gated route for `warehouse/...`).
 ## Refusals from the API
 
 Every refusal body is `{ error: string, code?: string | null }`; `error` is Thai text to show as is. Codes: `GATE_BUSY`,
-`VISIT_CHANGED`, `BOOKING_CHANGED`, `BOOKING_GONE`, `WINDOW_FULL`, `ORDER_ALREADY_BOOKED`, `PO_CLOSED`, `PO_NOT_FOUND`.
+`VISIT_CHANGED`, `BOOKING_CHANGED`, `BOOKING_GONE`, `WINDOW_FULL`, `ORDER_ALREADY_BOOKED`, `PO_CLOSED`, `PO_NOT_FOUND`, `BUSY_RETRY` (503), `INTERNAL` (500), `FIELD_TOO_LONG` (400).
+`BUSY_RETRY` and `INTERNAL` on a save or check-in show the server's text, keep the form filled and leave the button
+enabled; the generic text is only for a failure with no body.
 An older API sends no code, so branch with `isRefusal(err, code, legacyStatus)` (`receiving.util.ts`), which falls back
 to the status only when there is no code.
 

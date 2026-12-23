@@ -244,6 +244,36 @@ describe('SupplierBookingPageComponent', () => {
     })
   })
 
+  describe('booking the server could not save', () => {
+    const save = (status: number, error: unknown) => {
+      create()
+      api.book.and.returnValue(throwError(() => new HttpErrorResponse({ status, error })))
+      q('booking-window-2')!.click()
+      type('booking-note', 'โน้ต')
+      q('booking-submit')!.click()
+      fixture.detectChanges()
+    }
+
+    for (const [status, code, message] of [
+      [503, 'BUSY_RETRY', 'ระบบกำลังบันทึกรายการอื่นอยู่ กรุณาลองอีกครั้ง'],
+      [500, 'INTERNAL', 'เกิดข้อผิดพลาดในระบบ กรุณาลองอีกครั้ง'],
+    ] as const) {
+      it(`${code}: shows the server text, keeps the form and can be pressed again`, () => {
+        save(status, { error: message, code })
+
+        expect(q('booking-error')!.textContent!.trim()).toBe(message)
+        expect(q<HTMLTextAreaElement>('booking-note')!.value).toBe('โน้ต')
+        expect(fixture.componentInstance.windowId()).toBe(2)
+        expect(q<HTMLButtonElement>('booking-submit')!.disabled).toBeFalse()
+      })
+    }
+
+    it('shows the generic text only when there is no body', () => {
+      save(500, null)
+      expect(q('booking-error')!.textContent!.trim()).toBe('จองไม่สำเร็จ กรุณาลองใหม่อีกครั้ง')
+    })
+  })
+
   describe('booked', () => {
     beforeEach(() => create('tok', of({ ...INFO, currentBooking: BOOKING })))
 
