@@ -51,6 +51,7 @@ export class SupplierEntryPageComponent {
 
   private messageFor(err: HttpErrorResponse): string {
     if (err.status === 404) return SESSION_NOT_FOUND_TEXT
+    if (err.status === 429) return apiErrorMessage(err) ?? 'ลองหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่'
     if (err.status === 400) return apiErrorMessage(err) ?? 'ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง'
     return 'ระบบจองคิวยังไม่พร้อมให้บริการ กรุณาลองใหม่ภายหลัง'
   }
