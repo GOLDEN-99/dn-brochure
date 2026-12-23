@@ -113,7 +113,7 @@ export class PoBookingPanelComponent implements OnInit {
       error: (err: HttpErrorResponse) => this.panel.set({
         kind: 'error',
         ref,
-        message: notice ?? (err.status === 404 ? PO_NOT_FOUND_TEXT : apiErrorMessage(err) ?? LOAD_BOOKING_FAILED_TEXT),
+        message: notice ?? apiErrorMessage(err) ?? (err.status === 404 ? PO_NOT_FOUND_TEXT : LOAD_BOOKING_FAILED_TEXT),
       }),
     })
   }

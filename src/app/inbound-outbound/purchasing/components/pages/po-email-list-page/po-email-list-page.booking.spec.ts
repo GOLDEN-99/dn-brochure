@@ -362,6 +362,14 @@ describe('PoEmailListPageComponent arrival memo', () => {
     })
   })
 
+  it('shows the server text of a refused booking read', async () => {
+    await openList([row()])
+    await click('[data-test="open-booking"]')
+    await flush(http.expectOne(BOOKING), { error: 'ไม่พบ PO ในระบบ', code: 'PO_NOT_FOUND' }, { status: 404, statusText: 'Not Found' })
+
+    expect(text('[data-test="booking-load-error"]')).toContain('ไม่พบ PO ในระบบ')
+  })
+
   it('closes the panel with its button and gives every button an accessible name', async () => {
     await openPanel([row()], info())
 

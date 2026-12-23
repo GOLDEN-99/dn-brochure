@@ -62,7 +62,7 @@ router backtracks into the gated route for `warehouse/...`).
 - **The timeline is a view, not a booking grid.** Bookings are per wide window; the 30-minute ruler
   only mirrors the Microsoft Bookings sheet staff used before. `buildTimeline` is pure and tested.
 - Cancel is two clicks as well. No modals on this screen.
-- Every write reloads the board, success or failure: a refusal (400/409 `{ error, code? }`) means the
+- Every write reloads the board, success or failure: a refusal (400/404/409 `{ error, code }`, `code` null when uncoded) means the
   screen was stale. The board also refreshes every 30 s. The server's Thai text is shown as is;
   `boardRefusalText` translates only the three English texts an older API sends. After `GATE_BUSY` the
   reloaded gate shows as occupied, so doubling takes the usual two presses; never force automatically.
