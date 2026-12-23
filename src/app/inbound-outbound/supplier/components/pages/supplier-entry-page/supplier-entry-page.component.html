@@ -19,7 +19,7 @@
     <div>
       <label class="form-label" for="po-number">เลขที่ใบสั่งซื้อ (PO)</label>
       <input id="po-number" class="form-control form-control-lg" data-testid="entry-order-numb" autocomplete="off"
-        autocapitalize="characters" [value]="orderNumb()" (input)="orderNumb.set($any($event.target).value)">
+        autocapitalize="characters" [attr.maxlength]="fieldMax.poNumber" [value]="orderNumb()" (input)="orderNumb.set($any($event.target).value)">
     </div>
 
     <div>

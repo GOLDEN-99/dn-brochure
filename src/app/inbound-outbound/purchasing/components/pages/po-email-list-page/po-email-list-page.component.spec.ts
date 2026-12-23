@@ -144,11 +144,11 @@ describe('PoEmailListPageComponent', () => {
     const docButton = (i: number) => rows()[i].querySelector('[data-test="open-document"]') as HTMLButtonElement
     let http: HttpTestingController
 
-    /** The Blob error body is read asynchronously; wait a few macrotasks for it. */
-    const settle = async () => {
-      for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r))
-      harness.detectChanges()
-    }
+    /**
+     * The Blob error body is read asynchronously (`Blob.text()`), which no number of ticks bounds; wait for
+     * the toast, the last thing a failed document does. Call it before the flush.
+     */
+    const failureShown = () => new Promise<void>(resolve => toast.danger.and.callFake(() => resolve()))
 
     beforeEach(() => { http = TestBed.inject(HttpTestingController) })
     afterEach(() => http.verify())
@@ -188,11 +188,13 @@ describe('PoEmailListPageComponent', () => {
     it('closes the tab and shows the API error text when the PO is not found', async () => {
       await open()
       docButton(1).click()
+      const shown = failureShown()
       http.expectOne(DOC_URL('DN', 'DN2600002')).flush(
         new Blob([JSON.stringify({ error: 'ไม่พบใบสั่งซื้อ' })], { type: 'application/json' }),
         { status: 404, statusText: 'Not Found' },
       )
-      await settle()
+      await shown
+      harness.detectChanges()
 
       expect(tab.close).toHaveBeenCalled()
       expect(tab.show).not.toHaveBeenCalled()
@@ -203,8 +205,10 @@ describe('PoEmailListPageComponent', () => {
     it('shows a generic text when the failure has no { error } body', async () => {
       await open()
       docButton(0).click()
+      const shown = failureShown()
       http.expectOne(DOC_URL('HU', 'PO2600001')).flush(new Blob(['boom']), { status: 500, statusText: 'Server Error' })
-      await settle()
+      await shown
+      harness.detectChanges()
 
       expect(tab.close).toHaveBeenCalled()
       expect(toast.danger).toHaveBeenCalledOnceWith('เปิดใบสั่งซื้อไม่สำเร็จ')

@@ -5,6 +5,7 @@ import { finalize } from 'rxjs';
 import { SupplierBookingApiService } from '../../../services/supplier-booking-api.service';
 import { apiErrorMessage } from '../../../../shared/libs/receiving.util';
 import { COMP_LABEL, parseBaht, SESSION_NOT_FOUND_TEXT } from '../../../../shared/libs/supplier-booking.util';
+import { FIELD_MAX } from '../../../../shared/libs/field-limits';
 import { TCompType } from '../../../../shared/types/receiving.type';
 
 export const SUPPLIER_BOOKING_PATH = '/inbound-outbound/supplier/booking'
@@ -24,6 +25,7 @@ export class SupplierEntryPageComponent {
 
   readonly companies: TCompType[] = ['HU', 'DN']
   readonly compLabel = COMP_LABEL
+  readonly fieldMax = FIELD_MAX
 
   readonly compType = signal<TCompType | null>(null)
   readonly orderNumb = signal('')

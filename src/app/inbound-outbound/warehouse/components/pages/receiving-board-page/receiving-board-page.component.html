@@ -157,8 +157,8 @@
                     (input)="setArrivalBills(v, $any($event.target).value)"
                   />
                   <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="checkInBooked(v)">เช็คอิน</button>
-                  <button type="button" class="btn" [class]="isCancelArmed(v) ? 'btn-danger' : 'btn-outline-secondary'" [disabled]="busy()" (click)="cancel(v)">
-                    {{ isCancelArmed(v) ? 'ยืนยันยกเลิก' : 'ยกเลิก' }}
+                  <button type="button" class="btn" [class]="isCancelArmed(v, 'BOOKED') ? 'btn-danger' : 'btn-outline-secondary'" [disabled]="busy()" (click)="cancel(v, 'BOOKED')">
+                    {{ isCancelArmed(v, 'BOOKED') ? 'ยืนยันยกเลิก' : 'ยกเลิก' }}
                   </button>
                 </div>
               </li>
@@ -229,8 +229,8 @@
                           @if (isSuggestedGate(v, g)) {<i class="bi bi-star-fill me-1" aria-hidden="true"></i>}{{ isDoubleArmed(v, g) ? 'ยืนยันซ้อนประตู ' + g.gateName : g.gateName + ' (มีรถ)' }}
                         </button>
                       }
-                      <button type="button" class="btn btn-sm ms-auto" [class]="isCancelArmed(v) ? 'btn-danger' : 'btn-outline-secondary'" [disabled]="busy()" (click)="cancel(v)">
-                        {{ isCancelArmed(v) ? 'ยืนยันยกเลิก' : 'ยกเลิก' }}
+                      <button type="button" class="btn btn-sm ms-auto" [class]="isCancelArmed(v, 'WAITING') ? 'btn-danger' : 'btn-outline-secondary'" [disabled]="busy()" (click)="cancel(v, 'WAITING')">
+                        {{ isCancelArmed(v, 'WAITING') ? 'ยืนยันยกเลิก' : 'ยกเลิก' }}
                       </button>
                     </div>
                   </div>

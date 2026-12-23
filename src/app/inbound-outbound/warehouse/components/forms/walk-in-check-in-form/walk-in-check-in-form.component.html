@@ -6,7 +6,7 @@
       type="text"
       class="form-control"
       autocomplete="off"
-      maxlength="200"
+      [attr.maxlength]="fieldMax.supplierName"
       placeholder="ชื่อบริษัท หรือชื่อผู้กระจายสินค้า"
       [class.is-invalid]="touched() && errors().supplierName"
       [value]="supplierName()"
@@ -64,7 +64,7 @@
     </div>
     <div class="col-7">
       <label class="form-label small mb-1" for="walkin-plate">ทะเบียนรถ (ไม่บังคับ)</label>
-      <input id="walkin-plate" type="text" class="form-control" maxlength="30" [value]="truckPlate()" (input)="truckPlate.set($any($event.target).value)" />
+      <input id="walkin-plate" type="text" class="form-control" [attr.maxlength]="fieldMax.truckPlate" [value]="truckPlate()" (input)="truckPlate.set($any($event.target).value)" />
     </div>
   </div>
   @if (size(); as s) {
@@ -73,7 +73,10 @@
 
   <div>
     <label class="form-label small mb-1" for="walkin-note">หมายเหตุ (ไม่บังคับ)</label>
-    <input id="walkin-note" type="text" class="form-control" maxlength="500" [value]="note()" (input)="note.set($any($event.target).value)" />
+    <input id="walkin-note" type="text" class="form-control" [attr.maxlength]="fieldMax.note" [value]="note()" (input)="note.set($any($event.target).value)" />
+    @if (noteCounter(note()); as count) {
+      <div class="form-text text-end" data-testid="walkin-note-count">{{ count }}</div>
+    }
   </div>
 
   <button type="submit" class="btn btn-primary" [disabled]="busy()">

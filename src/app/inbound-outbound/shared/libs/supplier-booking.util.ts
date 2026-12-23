@@ -37,6 +37,42 @@ export function isWindowFull(a: Pick<TSupplierAvailability, 'remainingUnits'> | 
   return !a || a.remainingUnits <= 0
 }
 
+const PO_SEPARATORS = /[\s,/]+/
+
+/**
+ * A paste of several PO numbers into one extra-PO field, spread over one row each (the field's `maxlength`
+ * would otherwise cut them into a wrong number). Anything already typed and not selected stays its own
+ * number. Null leaves the paste to the browser: it held no more than one number.
+ */
+export function orderPaste(
+  event: ClipboardEvent,
+  rows: TExtraOrderRow[],
+  rowId: number,
+  newId: () => number,
+): { rows: TExtraOrderRow[], message: string } | null {
+  const pasted = (event.clipboardData?.getData('text') ?? '').trim()
+  const at = rows.findIndex(r => r.id === rowId)
+  if (at < 0 || !PO_SEPARATORS.test(pasted)) return null
+  const input = event.target as HTMLInputElement
+  const before = input.value.slice(0, input.selectionStart ?? input.value.length)
+  const after = input.value.slice(input.selectionEnd ?? input.value.length)
+  const numbers = `${before} ${pasted} ${after}`.split(PO_SEPARATORS).filter(Boolean)
+  if (numbers.length < 2) return null
+  event.preventDefault()
+  const fit = 1 + Math.max(0, MAX_EXTRA_ORDERS - rows.length)
+  const [first, ...more] = numbers.slice(0, fit)
+  const dropped = numbers.slice(fit)
+  return {
+    rows: [
+      ...rows.slice(0, at),
+      { ...rows[at], orderNumb: first },
+      ...more.map(orderNumb => ({ id: newId(), compType: rows[at].compType, orderNumb })),
+      ...rows.slice(at + 1),
+    ],
+    message: dropped.length ? `เพิ่มใบสั่งซื้อได้ไม่เกิน ${MAX_EXTRA_ORDERS} ใบ ยังไม่ได้เพิ่ม: ${dropped.join(', ')}` : '',
+  }
+}
+
 export type TExtraOrdersResult =
   | { ok: true, orders: TSupplierOrderRef[] }
   | { ok: false, message: string }

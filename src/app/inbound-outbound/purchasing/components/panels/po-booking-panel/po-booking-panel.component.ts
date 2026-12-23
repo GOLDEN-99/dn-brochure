@@ -23,7 +23,8 @@ import {
   VISIT_STATUS_LABEL,
   WINDOW_REFUSED_TEXT,
 } from '../../../../shared/libs/po-booking.util';
-import { isWindowFull, MAX_EXTRA_ORDERS, orderRefLabel, thaiDateLabel } from '../../../../shared/libs/supplier-booking.util';
+import { isWindowFull, MAX_EXTRA_ORDERS, orderPaste, orderRefLabel, thaiDateLabel } from '../../../../shared/libs/supplier-booking.util';
+import { FIELD_MAX, noteCounter } from '../../../../shared/libs/field-limits';
 import { TPoBookingInfo, TPoBookingPanel, TPoRef, TWindowChoice } from '../../../../shared/types/po-booking.type';
 import { TCompType } from '../../../../shared/types/receiving.type';
 import { TExtraOrderRow, TSupplierAvailability } from '../../../../shared/types/supplier.type';
@@ -51,6 +52,8 @@ export class PoBookingPanelComponent implements OnInit {
   readonly closed = output<void>()
 
   readonly maxExtraOrders = MAX_EXTRA_ORDERS
+  readonly fieldMax = FIELD_MAX
+  readonly noteCounter = noteCounter
   readonly compTypes: TCompType[] = ['HU', 'DN']
   readonly noWindowLabel = NO_WINDOW_LABEL
   readonly sizeLabel = SIZE_LABEL
@@ -189,6 +192,14 @@ export class PoBookingPanelComponent implements OnInit {
     this.extraRows.update(rows => rows.map(r => r.id === id ? { ...r, ...patch } : r))
   }
 
+  pasteExtra(id: number, event: ClipboardEvent) {
+    const pasted = orderPaste(event, this.extraRows(), id, () => this.nextRowId++)
+    if (!pasted) return
+    this.extraRows.set(pasted.rows)
+    const p = this.panel()
+    if (pasted.message && p.kind === 'form') this.panel.set({ ...p, error: pasted.message })
+  }
+
   submit() {
     const p = this.panel()
     if (p.kind !== 'form') return
@@ -205,7 +216,7 @@ export class PoBookingPanelComponent implements OnInit {
     this.api.book(p.info.compType, p.info.orderNumb, built.req).subscribe({
       next: res => {
         this.panel.set({
-          kind: 'booked', info: p.info, booking: res.booking, fallbackUsed: res.fallbackUsed, cancel: 'idle', cancelError: null,
+          kind: 'booked', info: p.info, booking: res.booking, saved: { fallbackUsed: res.fallbackUsed }, cancel: 'idle', cancelError: null,
         })
         this.bookedChange.emit(true)
       },

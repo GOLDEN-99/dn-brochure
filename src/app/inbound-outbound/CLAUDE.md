@@ -38,7 +38,8 @@ src/app/inbound-outbound/
 │   └── services/supplier-booking-api.service.ts
 └── shared/
     ├── libs/receiving.util.ts           Labels, size preview, gate split, error text (pure, tested)
-    ├── libs/supplier-booking.util.ts    Page-state mapping, baht parsing, extra-PO cleaning (pure, tested)
+    ├── libs/supplier-booking.util.ts    Page-state mapping, baht parsing, extra-PO cleaning and paste (tested)
+    ├── libs/field-limits.ts             API length limits of the free-text fields, note counter
     ├── libs/po-email.util.ts            PO e-mail filter <-> URL query <-> API params, Thai labels (pure, tested)
     ├── libs/po-booking.util.ts          Arrival memo: default date, "no window" hint, POST body, status labels (pure, tested)
     └── types/receiving.type.ts, supplier.type.ts, po-email.type.ts, po-booking.type.ts
@@ -62,6 +63,9 @@ router backtracks into the gated route for `warehouse/...`).
 - **The timeline is a view, not a booking grid.** Bookings are per wide window; the 30-minute ruler
   only mirrors the Microsoft Bookings sheet staff used before. `buildTimeline` is pure and tested.
 - Cancel is two clicks as well. No modals on this screen.
+- **Cancel sends `expectedStatus`** (`POST visits/{id}/cancel` `{ reason, expectedStatus }`): `BOOKED` from the
+  "not arrived" list, `WAITING` from the queue, so a screen that has not refreshed cannot cancel a truck another screen
+  checked in (409 `VISIT_CHANGED`). The armed state carries that status, so a truck that moved list is armed again.
 - Every write reloads the board, success or failure: a refusal (400/404/409 `{ error, code }`, `code` null when uncoded) means the
   screen was stale. The board also refreshes every 30 s. The server's Thai text is shown as is;
   `boardRefusalText` translates only the three English texts an older API sends. After `GATE_BUSY` the
@@ -77,7 +81,9 @@ router backtracks into the gated route for `warehouse/...`).
 ## Refusals from the API
 
 Every refusal body is `{ error: string, code?: string | null }`; `error` is Thai text to show as is. Codes: `GATE_BUSY`,
-`VISIT_CHANGED`, `BOOKING_CHANGED`, `BOOKING_GONE`, `WINDOW_FULL`, `ORDER_ALREADY_BOOKED`, `PO_CLOSED`, `PO_NOT_FOUND`.
+`VISIT_CHANGED`, `BOOKING_CHANGED`, `BOOKING_GONE`, `WINDOW_FULL`, `ORDER_ALREADY_BOOKED`, `PO_CLOSED`, `PO_NOT_FOUND`, `BUSY_RETRY` (503), `INTERNAL` (500), `FIELD_TOO_LONG` (400).
+`BUSY_RETRY` and `INTERNAL` on a save or check-in show the server's text, keep the form filled and leave the button
+enabled; the generic text is only for a failure with no body.
 An older API sends no code, so branch with `isRefusal(err, code, legacyStatus)` (`receiving.util.ts`), which falls back
 to the status only when there is no code.
 
@@ -86,6 +92,13 @@ to the status only when there is no code.
 - `BOOKING_GONE` (or a code-less 404): show the message (`BOOKING_GONE_TEXT` when there is none) and re-read the booking.
 - Both re-reads go through `load(notice)` → `enter(info, notice)` on the panel and the supplier page, the same path as
   opening it, so there is one place that builds a fresh form. Do not patch the view from booking info anywhere else.
+
+## Free-text fields
+
+- Every free-text input takes its `maxlength` from `FIELD_MAX` (`shared/libs/field-limits.ts`), which mirrors the
+  API limits; never a literal in a template. Notes show `n/500` from 450 characters (`noteCounter`).
+- Pasting several PO numbers (comma, whitespace, newline, slash) into an extra-PO field fills one row each
+  (`orderPaste`), because `maxlength` would cut them into a wrong number. Numbers past 30 rows are named in the error.
 
 ## Rules for the supplier pages
 
@@ -148,7 +161,7 @@ every fallback day full or PO already booked; 400 closed PO or bad input), `canc
   the PO row, one at a time (`bookingKey` on the page). The panel sticks to the viewport's left edge (`min(44rem, 100vw - 2rem)`) inside a
   `table-responsive` wrapper, so the page itself never scrolls sideways at phone width. A list reload closes it.
 - **One state signal.** `TPoBookingPanel` (closed | loading | error | form | saving | booked) in the panel component; the booked
-  state carries `fallbackUsed` and the cancel step (`idle | armed | sending`) and its error. Typed form fields (date, window, bill
+  state carries `saved` (this screen's own save, else null) and the cancel step (`idle | armed | sending`) and its error. Typed form fields (date, window, bill
   count, extra POs, note) are separate signals so a refusal leaves the form filled. Do not add booleans beside the union.
 - **The window choice is a union** (`TWindowChoice`: `auto` | `window` | `unset`), never a nullable id. `auto` ("no window") is
   only the initial state or an explicit press. A chosen window survives a date change while the new date has room for it
@@ -157,6 +170,8 @@ every fallback day full or PO already booked; 400 closed PO or bad input), `canc
 - **"No window" is the first and default choice** (`ไม่ระบุช่วงเวลา (ระบบจองช่วงสุดท้ายของวัน)`). It posts `windowId: null`. If the date is
   also the default (`bookableFrom + fallbackDaysAhead`, clamped to `bookableTo`) it posts `visitDate: null`, so the API applies its own
   fallback day; otherwise the chosen date. The hint under the choice (`noWindowHint`, only while `auto`) names the day and says a full day moves on, using `fallbackTries`.
+- **The success banner is for this screen's own save** (`saved` not null). A booking that was read, on open or after a
+  refused cancel, shows none.
 - **Fallback is announced.** `fallbackUsed: true` shows "ระบบเลือกช่วงเวลาให้: <date> <window>" (the system chose, not staff).
 - **The staff code** (`createdBy`, `cancelledBy`) is `OtherIncomeEmplAuthService.employee().emplCode`, like the board's `checkedInBy`; with no
   employee nothing is sent and the panel says so.

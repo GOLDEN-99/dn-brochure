@@ -98,7 +98,7 @@ export function buildBookReq(
 /** First state after the booking info arrived: a PO with an active booking shows it; a closed PO cannot be booked. */
 export function panelForInfo(info: TPoBookingInfo): TPoBookingPanel {
   if (info.currentBooking) {
-    return { kind: 'booked', info, booking: info.currentBooking, fallbackUsed: false, cancel: 'idle', cancelError: null }
+    return { kind: 'booked', info, booking: info.currentBooking, saved: null, cancel: 'idle', cancelError: null }
   }
   return { kind: 'form', info, availability: { kind: 'loading' }, error: null }
 }

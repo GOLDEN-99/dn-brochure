@@ -190,6 +190,7 @@ describe('PoEmailListPageComponent arrival memo', () => {
     expect(text('[data-test="open-booking"]')).toBe('ดูการจอง')
     expect(text('[data-test="booked-date"]')).toBe('22/12/2569')
     expect(text('[data-test="booked-status"]')).toBe('จองแล้ว')
+    expect(text('[data-test="booking-booked"]')).not.toContain('จองคิวเรียบร้อยแล้ว')
     expect(text('[data-test="booked-orders"]')).toContain('HU PO2600001')
 
     await click('[data-test="booking-cancel"]')
@@ -233,6 +234,64 @@ describe('PoEmailListPageComponent arrival memo', () => {
 
     expect(text('[data-test="booking-load-error"]')).toContain('ไม่พบใบสั่งซื้อ')
   })
+
+  const paste = async (sel: string, pasted: string) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', pasted)
+    q(sel)!.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }))
+    await settle()
+  }
+
+  it('caps free-text fields at the API limit and counts the note near it', async () => {
+    await openPanel([row()], info())
+    await click('[data-test="extra-add"]')
+
+    expect(q<HTMLInputElement>('[data-test="extra-numb-0"]')!.maxLength).toBe(30)
+    expect(q<HTMLTextAreaElement>('[data-test="booking-note"]')!.maxLength).toBe(500)
+    expect(q('[data-test="note-count"]')).toBeNull()
+    await type('[data-test="booking-note"]', 'x'.repeat(460))
+    expect(text('[data-test="note-count"]')).toBe('460/500')
+  })
+
+  it('splits pasted PO numbers into extra rows and posts each one', async () => {
+    await openPanel([row()], info())
+    await click('[data-test="extra-add"]')
+
+    await paste('[data-test="extra-numb-0"]', 'PO71, PO72\nPO73')
+    await click('[data-test="booking-submit"]')
+
+    const post = http.expectOne(BOOKING)
+    expect(post.request.body.extraOrders).toEqual(['PO71', 'PO72', 'PO73'].map(orderNumb => ({ compType: 'HU', orderNumb })))
+    await flush(post, { booking: current(), fallbackUsed: false }, { status: 201, statusText: 'Created' })
+  })
+
+  it('names the pasted PO numbers that did not fit', async () => {
+    await openPanel([row()], info())
+    await click('[data-test="extra-add"]')
+
+    await paste('[data-test="extra-numb-0"]', Array.from({ length: 31 }, (_, i) => 'P' + (i + 1)).join(' '))
+
+    expect(el().querySelectorAll('[data-test^="extra-numb-"]').length).toBe(30)
+    expect(text('[data-test="booking-error"]')).toContain('P31')
+  })
+
+  for (const [status, code, message] of [
+    [503, 'BUSY_RETRY', 'ระบบกำลังบันทึกรายการอื่นอยู่ กรุณาลองอีกครั้ง'],
+    [500, 'INTERNAL', 'เกิดข้อผิดพลาดในระบบ กรุณาลองอีกครั้ง'],
+  ] as const) {
+    it(`${code} on save shows the server text, keeps the form and can be pressed again`, async () => {
+      await openPanel([row()], info())
+      await click('[data-test="window-2"]')
+      await type('[data-test="booking-note"]', 'โน้ต')
+      await click('[data-test="booking-submit"]')
+      await flush(http.expectOne(BOOKING), { error: message, code }, { status, statusText: 'Error' })
+
+      expect(text('[data-test="booking-error"]')).toBe(message)
+      expect(q<HTMLTextAreaElement>('[data-test="booking-note"]')!.value).toBe('โน้ต')
+      expect(q('[data-test="window-2"]')!.getAttribute('aria-pressed')).toBe('true')
+      expect(q<HTMLButtonElement>('[data-test="booking-submit"]')!.disabled).toBeFalse()
+    })
+  }
 
   describe('window choice', () => {
     const availabilityReq = () => http.expectOne(r => r.url === `${BOOKING}/availability`)
@@ -335,6 +394,7 @@ describe('PoEmailListPageComponent arrival memo', () => {
       expect(text('[data-test="cancel-error"]')).toBe('การจองเปลี่ยนไปแล้ว')
       expect(text('[data-test="booked-date"]')).toBe('24/12/2569')
       expect(text('[data-test="booking-cancel"]')).toBe('ยกเลิกการจอง')
+      expect(text('[data-test="booking-booked"]')).not.toContain('จองคิวเรียบร้อยแล้ว')
       http.expectNone(`${BOOKING}/cancel`)
     })
 

@@ -201,12 +201,12 @@ describe('ReceivingBoardPageComponent', () => {
     api.cancel.and.returnValue(of(visit(1, { status: 'CANCELLED' })))
     const waiting = component.board()!.queue[1]
 
-    component.cancel(waiting)
+    component.cancel(waiting, 'WAITING')
     expect(api.cancel).not.toHaveBeenCalled()
-    expect(component.isCancelArmed(waiting)).toBeTrue()
+    expect(component.isCancelArmed(waiting, 'WAITING')).toBeTrue()
 
-    component.cancel(waiting)
-    expect(api.cancel).toHaveBeenCalledWith(1, null)
+    component.cancel(waiting, 'WAITING')
+    expect(api.cancel.calls.allArgs() as unknown as unknown[][]).toEqual([[1, null, 'WAITING']])
   })
 
   it('shows the API refusal and still reloads the board', async () => {
@@ -220,6 +220,99 @@ describe('ReceivingBoardPageComponent', () => {
     expect(toast.danger).toHaveBeenCalledWith('คิวนี้ถูกแก้ไขแล้ว')
     expect(api.getBoard).toHaveBeenCalledTimes(2)
     expect(component.busy()).toBeFalse()
+  })
+
+  describe('cancel sends the status on screen', () => {
+    const cancelButton = (supplier: string) => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('li'))
+      .find(li => li.textContent!.includes(supplier))!
+      .querySelectorAll('button')
+    const clickCancel = (supplier: string) => {
+      Array.from(cancelButton(supplier)).find(b => b.textContent!.includes('ยกเลิก'))!.click()
+      fixture.detectChanges()
+    }
+
+    for (const [list, supplier, id, status] of [
+      ['booked, not arrived', 'ผู้ส่ง 4', 4, 'BOOKED'],
+      ['queue', 'ผู้ส่ง 1', 1, 'WAITING'],
+    ] as const) {
+      it(`sends ${status} for a truck in the ${list} list`, async () => {
+        await create()
+        api.cancel.and.returnValue(of(visit(id, { status: 'CANCELLED' })))
+
+        clickCancel(supplier)
+        clickCancel(supplier)
+
+        expect(api.cancel.calls.allArgs() as unknown as unknown[][]).toEqual([[id, null, status]])
+      })
+    }
+
+    it('asks again when the truck checked in elsewhere between the two clicks', async () => {
+      await create()
+      api.cancel.and.returnValue(of(visit(4, { status: 'CANCELLED' })))
+      clickCancel('ผู้ส่ง 4')
+
+      api.getBoard.and.returnValue(of(board({ expected: [], queue: [visit(4, { source: 'BOOKED', queuePosition: 1 })] })))
+      component.load(true)
+      fixture.detectChanges()
+      clickCancel('ผู้ส่ง 4')
+
+      expect(api.cancel).not.toHaveBeenCalled()
+    })
+
+    it('shows the server text of VISIT_CHANGED and reloads', async () => {
+      await create()
+      api.cancel.and.returnValue(throwError(() => new HttpErrorResponse({
+        status: 409, error: { error: 'รถคันนี้เช็คอินแล้ว', code: 'VISIT_CHANGED' },
+      })))
+
+      clickCancel('ผู้ส่ง 4')
+      clickCancel('ผู้ส่ง 4')
+
+      expect(toast.danger).toHaveBeenCalledOnceWith('รถคันนี้เช็คอินแล้ว')
+      expect(api.getBoard).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  describe('check-in the server could not save', () => {
+    for (const [status, code, message] of [
+      [503, 'BUSY_RETRY', 'ระบบกำลังบันทึกรายการอื่นอยู่ กรุณาลองอีกครั้ง'],
+      [500, 'INTERNAL', 'เกิดข้อผิดพลาดในระบบ กรุณาลองอีกครั้ง'],
+    ] as const) {
+      const failure = () => throwError(() => new HttpErrorResponse({ status, error: { error: message, code } }))
+
+      it(`${code}: keeps the booked truck's bill count and can be pressed again`, async () => {
+        await create()
+        api.checkInBooked.and.returnValue(failure())
+        const booked = component.board()!.expected[0]
+        component.setArrivalBills(booked, '8')
+
+        component.checkInBooked(booked)
+        fixture.detectChanges()
+
+        expect(toast.danger).toHaveBeenCalledOnceWith(message)
+        const row = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="expected-truck"]')!
+        expect(row.querySelector('input')!.value).toBe('8')
+        expect(row.querySelector('button')!.disabled).toBeFalse()
+      })
+
+      it(`${code}: keeps the walk-in form filled and can be pressed again`, async () => {
+        await create()
+        api.checkInWalkIn.and.returnValue(failure())
+        const root = fixture.nativeElement as HTMLElement
+        const name = root.querySelector<HTMLInputElement>('#walkin-supplier')!
+        name.value = 'DKSH'
+        name.dispatchEvent(new Event('input'))
+        root.querySelector<HTMLInputElement>('#walkin-dn')!.click()
+        const submit = root.querySelector<HTMLButtonElement>('receiving-walk-in-check-in-form button[type="submit"]')!
+
+        submit.click()
+        fixture.detectChanges()
+
+        expect(toast.danger).toHaveBeenCalledOnceWith(message)
+        expect(name.value).toBe('DKSH')
+        expect(submit.disabled).toBeFalse()
+      })
+    }
   })
 
   describe('expected trucks', () => {

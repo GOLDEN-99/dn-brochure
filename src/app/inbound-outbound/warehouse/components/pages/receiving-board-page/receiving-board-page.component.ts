@@ -22,6 +22,7 @@ import {
   SIZE_LABEL,
 } from '../../../../shared/libs/receiving.util';
 import {
+  TCancellableStatus,
   TGateBoard,
   TReceivingBoard,
   TReceivingSettings,
@@ -90,7 +91,7 @@ export class ReceivingBoardPageComponent {
   /** Bill count typed for a booked truck that is arriving, per visit id. */
   readonly arrivalBills = signal<Record<number, string>>({})
 
-  /** `cancel:<visitId>` or `double:<visitId>:<gateId>` — the button waiting for its second click. */
+  /** `cancel:<visitId>:<status>` or `double:<visitId>:<gateId>` — the button waiting for its second click. */
   readonly armed = signal<string | null>(null)
 
   readonly showDone = signal(false)
@@ -180,17 +181,18 @@ export class ReceivingBoardPageComponent {
 
   // ── cancel ──
 
-  cancel(visit: TVisit) {
-    const key = `cancel:${visit.id}`
+  /** `shown` is the list the button sits in; a truck that moved to the other list has to be armed again. */
+  cancel(visit: TVisit, shown: TCancellableStatus) {
+    const key = `cancel:${visit.id}:${shown}`
     if (this.armed() !== key) {
       this.armed.set(key)
       return
     }
-    this.run(this.api.cancel(visit.id, null), updated => `ยกเลิกแล้ว — ${updated.supplierName}`)
+    this.run(this.api.cancel(visit.id, null, shown), updated => `ยกเลิกแล้ว — ${updated.supplierName}`)
   }
 
-  isCancelArmed(visit: TVisit): boolean {
-    return this.armed() === `cancel:${visit.id}`
+  isCancelArmed(visit: TVisit, shown: TCancellableStatus): boolean {
+    return this.armed() === `cancel:${visit.id}:${shown}`
   }
 
   private emplCode(): string | null {

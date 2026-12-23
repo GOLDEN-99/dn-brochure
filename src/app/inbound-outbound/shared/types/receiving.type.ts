@@ -2,6 +2,8 @@
 
 export type TCompType = 'DN' | 'HU'
 export type TVisitStatus = 'BOOKED' | 'WAITING' | 'UNLOADING' | 'DONE' | 'CANCELLED'
+/** The only statuses the board offers to cancel: booked and not arrived, or waiting in the queue. */
+export type TCancellableStatus = Extract<TVisitStatus, 'BOOKED' | 'WAITING'>
 export type TVisitSource = 'BOOKED' | 'WALK_IN'
 export type TSizeClass = 'S' | 'M' | 'L'
 export type TPunctuality = 'EARLY' | 'ON_TIME' | 'LATE'
