@@ -46,6 +46,7 @@
                 <th class="text-end">รวมล็อต</th>
                 <th class="text-end">ต่าง</th>
                 <th class="text-end">ขายผ่าน DrugFront</th>
+                <th class="text-end">ใบโอนไม่มีล็อต</th>
                 <th>แผน</th>
               </tr>
             </thead>
@@ -60,6 +61,10 @@
                   <td class="text-end">{{ g.lotSum | number }}</td>
                   <td class="text-end fw-semibold">{{ g.gap > 0 ? '+' : '' }}{{ g.gap | number }}</td>
                   <td class="text-end">{{ g.drugFrontUnits | number }}</td>
+                  <td class="text-end">
+                    {{ g.transferUnits ?? 0 | number }}
+                    @for (d of g.transferDocs; track d) { <div class="small text-muted font-monospace">{{ d }}</div> }
+                  </td>
                   <td>
                     <span class="badge" [class]="g.plan === 'FIX' ? 'text-bg-primary' : 'text-bg-warning'">{{ g.plan === 'FIX' ? 'แก้ได้' : 'ต้องตรวจเอง' }}</span>
                     <div class="small text-muted">{{ g.reason }}</div>

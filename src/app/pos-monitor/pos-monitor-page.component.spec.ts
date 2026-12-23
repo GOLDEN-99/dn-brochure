@@ -7,7 +7,7 @@ import { OtherIncomeEmplAuthService } from '../other-income/shared/services/othe
 import { PosMonitorPageComponent } from './pos-monitor-page.component';
 import { PosMonitorService } from './pos-monitor.service';
 import {
-  TPosMonitorAppUsage, TPosMonitorBranch, TPosMonitorCheck, TPosMonitorClose, TPosMonitorLots, TPosMonitorSummary,
+  TPosMonitorAppUsage, TPosMonitorBranch, TPosMonitorCheck, TPosMonitorClose, TPosMonitorLots, TPosMonitorSummary, TPosMonitorTransfer,
 } from './pos-monitor.types';
 
 const D19 = '2026-12-19T00:00:00', D20 = '2026-12-20T00:00:00'
@@ -36,6 +36,11 @@ const lots: TPosMonitorLots = {
     { goodCode: 'G-FIX', goodName: 'ข', onhand: 3, lotSum: 5, gap: 2, drugFrontUnits: 2, plan: 'FIX', reason: 'เท่ากัน' },
   ],
 }
+const transfers: TPosMonitorTransfer[] = [
+  { requNumb: 'RQ65', direction: 'OUT', otherBranch: '182', otherName: 'ปลายทาง', at: '2026-12-23T11:55:00', program: 'DrugFront', status: 'OUT_NO_LOT', state: 'PROBLEM',
+    goods: [{ goodCode: '11800', goodName: 'ก', qty: 2, missingLots: 2 }] },
+  { requNumb: 'RQ70', direction: 'IN', otherBranch: '123', otherName: null, at: D20, program: 'DrugPOSApp', status: 'DONE', state: 'OK', goods: [] },
+]
 const close: TPosMonitorClose = {
   closeNumb: 'C1', closeDate: D20, closeTime: '21:00', emplCode: '11', program: 'DrugFront', cashSales: 5000, returns: 1096,
   expected: 3904, counted: 5000, difference: 1096, returnsOverCap: [{ returnNumb: 'R1', saleNumb: 'S1', amount: 1096, reRingBill: 'S2' }],
@@ -47,11 +52,12 @@ describe('PosMonitorPageComponent', () => {
   let service: jasmine.SpyObj<PosMonitorService>
 
   beforeEach(async () => {
-    service = jasmine.createSpyObj<PosMonitorService>('PosMonitorService', ['branches', 'summary', 'appUsage', 'lots', 'closes', 'members', 'sends'])
+    service = jasmine.createSpyObj<PosMonitorService>('PosMonitorService', ['branches', 'summary', 'appUsage', 'lots', 'transfers', 'closes', 'members', 'sends'])
     service.branches.and.returnValue(of([branch('191'), branch('192')]))
     service.summary.and.returnValue(of(summary(check({}))))
     service.appUsage.and.returnValue(of(usage))
     service.lots.and.returnValue(of(lots))
+    service.transfers.and.returnValue(of(transfers))
     service.closes.and.returnValue(of([close]))
     service.members.and.returnValue(of([]))
     service.sends.and.returnValue(of({ crm: { sent: 4, pending: 0, failed: 0, rows: [] }, etax: { sent: 0, pending: 0, failed: 0, rows: [] } }))
@@ -151,6 +157,28 @@ describe('PosMonitorPageComponent', () => {
     expect(text()).toContain('G-FIX')
     expect(text()).not.toContain('G-REVIEW')
     expect(text()).toContain('แสดงแผนเท่านั้น')
+  })
+
+  it('lists open transfers with the next step, and finished ones only on request', () => {
+    service.summary.and.returnValue(of(summary(check({ key: 'TRANSFER', state: 'PROBLEM', openCount: 1, message: 'ใบโอนค้าง' }))))
+    create()
+    click('ดูรายการ')
+    expect(component.tab()).toBe('transfer')
+    expect(text()).toContain('RQ65')
+    expect(text()).toContain('ส่งไป 182')
+    expect(text()).toContain('ไม่มีล็อต 2')
+    expect(text()).toContain('ให้ IT ตัดล็อตตามใบโอน')
+    expect(text()).not.toContain('RQ70')
+    ;(fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#transfers-all')!.click()
+    fixture.detectChanges()
+    expect(text()).toContain('RQ70')
+  })
+
+  it('still opens when a newer API sends a check it does not know', () => {
+    service.summary.and.returnValue(of(summary(check({}), check({ key: 'NEW' as TPosMonitorCheck['key'], state: 'PROBLEM', message: 'ใหม่' }))))
+    create()
+    expect(text()).toContain('ผลตรวจรายวัน')
+    expect(text()).not.toContain('ใหม่')
   })
 
   it('explains a return above the cap, and one failing part leaves the others', () => {
