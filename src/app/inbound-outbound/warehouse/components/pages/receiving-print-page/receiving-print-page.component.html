@@ -1,0 +1,101 @@
+<section class="m-3 receiving-print">
+  <div class="d-flex flex-wrap align-items-end gap-2 mb-3 d-print-none">
+    <a class="btn btn-sm btn-outline-secondary" routerLink="../board" queryParamsHandling="preserve">
+      <i class="bi bi-arrow-left me-1"></i> กระดานคิว
+    </a>
+    <div>
+      <label class="form-label small mb-0" for="print-date">วันที่ของรายการ</label>
+      <input id="print-date" type="date" class="form-control form-control-sm" [value]="date()" (change)="setDate($any($event.target).value)" />
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary" (click)="refresh()">
+      <i class="bi bi-arrow-repeat me-1"></i> โหลดใหม่
+    </button>
+    <button type="button" class="btn btn-sm btn-primary" data-testid="print-button" [disabled]="view().kind !== 'loaded'" (click)="print()">
+      <i class="bi bi-printer me-1"></i> พิมพ์
+    </button>
+  </div>
+
+  @if (view(); as v) {
+    @switch (v.kind) {
+      @case ('loading') {
+        <div class="text-muted">กำลังโหลด…</div>
+      }
+      @case ('error') {
+        <div class="alert alert-danger">{{ v.message }}</div>
+      }
+      @case ('loaded') {
+        <div class="table-responsive receiving-print__scroll">
+          <table class="receiving-print__sheet">
+            <colgroup>
+              <col style="width: 6%" />
+              <col style="width: 11%" />
+              <col style="width: 27%" />
+              <col style="width: 12%" />
+              <col style="width: 9%" />
+              <col style="width: 10%" />
+              <col style="width: 6%" />
+              <col style="width: 10%" />
+              <col style="width: 9%" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th colspan="9" class="receiving-print__head">
+                  <h1 class="h4 mb-0">คิวรับสินค้า {{ v.warehouseName }}</h1>
+                  <div class="fs-6">{{ dateLabel() }}</div>
+                  <div class="small fw-normal">
+                    พิมพ์เมื่อ {{ printedAt() }} · ข้อมูล ณ {{ v.asOf }} น. · รถ {{ v.trucks }} คัน · บิลรวม {{ v.bills }} บิล
+                  </div>
+                </th>
+              </tr>
+              <tr>
+                <th>คิว</th>
+                <th>ช่วงเวลา</th>
+                <th>ผู้ส่งสินค้า / ใบสั่งซื้อ / หมายเหตุ</th>
+                <th>บิล / ขนาด / ประตูแนะนำ</th>
+                <th>จองโดย</th>
+                <th>มาถึง</th>
+                <th>ประตู</th>
+                <th>ออก</th>
+                <th>สถานะ</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of v.rows; track r.visitId) {
+                @if (r.group === 'cancelled' && r.startsGroup) {
+                  <tr><th colspan="9" class="receiving-print__cancelled">ยกเลิก</th></tr>
+                }
+                <tr data-testid="print-row" [class.receiving-print__group]="r.startsGroup">
+                  <td>{{ r.queueNo }}</td>
+                  <td>{{ r.windowLabel }}</td>
+                  <td>
+                    <div class="fw-semibold">{{ r.supplierName }}</div>
+                    <div>{{ r.orders }}</div>
+                    @if (r.note) {
+                      <div>หมายเหตุ: {{ r.note }}</div>
+                    }
+                    @if (r.cancelReason) {
+                      <div>เหตุผลที่ยกเลิก: {{ r.cancelReason }}</div>
+                    }
+                  </td>
+                  <td>{{ r.billCount }} บิล<br />{{ r.sizeLabel }} · {{ r.gateTypeLabel }}</td>
+                  <td>{{ r.bookedBy }}</td>
+                  <td>{{ r.arrivedAt }}</td>
+                  <td>{{ r.gateName }}</td>
+                  <td>
+                    {{ r.finishedAt }}
+                    @if (r.editedMarker) {
+                      <div class="receiving-print__marker">{{ r.editedMarker }}</div>
+                    }
+                  </td>
+                  <td>{{ r.status }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="9" class="text-center py-3" data-testid="print-empty">ไม่มีรายการ</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  }
+</section>

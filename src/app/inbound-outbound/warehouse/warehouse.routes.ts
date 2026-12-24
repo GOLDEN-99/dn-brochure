@@ -17,5 +17,12 @@ export const WAREHOUSE_ROUTES: Route = {
         .then(c => c.ReceivingBoardPageComponent)
         .catch(handleLazyLoadError('inbound-outbound warehouse board')),
     },
+    {
+      path: 'print',
+      title: 'พิมพ์รายการคิว',
+      loadComponent: () => import('./components/pages/receiving-print-page/receiving-print-page.component')
+        .then(c => c.ReceivingPrintPageComponent)
+        .catch(handleLazyLoadError('inbound-outbound warehouse print')),
+    },
   ],
 }

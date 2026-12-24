@@ -13,6 +13,9 @@
       @if (board(); as b) {
         <span class="small text-muted">อัปเดต {{ b.serverNow | date: 'HH:mm' }}</span>
       }
+      <a class="btn btn-sm btn-outline-primary" routerLink="../print" queryParamsHandling="preserve" data-testid="print-link">
+        <i class="bi bi-printer me-1"></i> พิมพ์รายการคิว
+      </a>
       <button type="button" class="btn btn-sm btn-outline-secondary" (click)="load()" [disabled]="loading()">
         <i class="bi bi-arrow-repeat me-1"></i> รีเฟรช
       </button>

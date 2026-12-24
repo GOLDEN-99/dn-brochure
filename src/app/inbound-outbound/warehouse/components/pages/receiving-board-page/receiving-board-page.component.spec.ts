@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { OtherIncomeEmplAuthService } from '../../../../../other-income/shared/services/other-income-empl-auth.service';
 import { ToastService } from '../../../../../service/toast/toast.service';
@@ -61,6 +62,7 @@ describe('ReceivingBoardPageComponent', () => {
     await TestBed.configureTestingModule({
       imports: [ReceivingBoardPageComponent],
       providers: [
+        provideRouter([]),
         { provide: ReceivingApiService, useValue: api },
         { provide: ToastService, useValue: toast },
         { provide: OtherIncomeEmplAuthService, useValue: { employee: signal({ emplCode: '4065', emplName: 'ผู้ทดสอบ' }) } },
@@ -87,6 +89,13 @@ describe('ReceivingBoardPageComponent', () => {
     expect(names.length).toBeGreaterThan(0)
   })
 
+  it('links to the print page', async () => {
+    await create()
+
+    const link = (fixture.nativeElement as HTMLElement).querySelector('[data-testid="print-link"]')!
+    expect(link.getAttribute('href')).toContain('print')
+  })
+
   it('splits gates into free and occupied', async () => {
     await create()
 
@@ -110,6 +119,7 @@ describe('ReceivingBoardPageComponent', () => {
     await TestBed.configureTestingModule({
       imports: [ReceivingBoardPageComponent],
       providers: [
+        provideRouter([]),
         { provide: ReceivingApiService, useValue: api },
         { provide: ToastService, useValue: jasmine.createSpyObj<ToastService>('ToastService', ['success', 'danger']) },
         { provide: OtherIncomeEmplAuthService, useValue: { employee: signal(null) } },

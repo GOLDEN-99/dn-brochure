@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { finalize, Observable } from 'rxjs';
 import { OtherIncomeEmplAuthService } from '../../../../../other-income/shared/services/other-income-empl-auth.service';
 import { ToastService } from '../../../../../service/toast/toast.service';
@@ -49,7 +50,7 @@ export const REFRESH_MS = 30_000
  */
 @Component({
   selector: 'app-receiving-board-page',
-  imports: [DatePipe, NgTemplateOutlet, WalkInCheckInFormComponent],
+  imports: [DatePipe, NgTemplateOutlet, RouterLink, WalkInCheckInFormComponent],
   templateUrl: './receiving-board-page.component.html',
   styleUrl: './receiving-board-page.component.scss',
 })

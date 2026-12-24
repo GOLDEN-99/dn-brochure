@@ -25,9 +25,10 @@ export class ReceivingApiService {
     return this.api.get<TReceivingConfig>(`${this.url}/config`, { params: { warehouseCode } })
   }
 
-  /** Today's board; the API decides what "today" is. */
-  getBoard(warehouseCode: string): Observable<TReceivingBoard> {
-    return this.api.get<TReceivingBoard>(`${this.url}/visits/board`, { params: { warehouseCode } })
+  /** The board of `date` (yyyy-MM-dd); without it today's, and the API decides what "today" is. */
+  getBoard(warehouseCode: string, date?: string): Observable<TReceivingBoard> {
+    const params: Record<string, string> = date ? { warehouseCode, date } : { warehouseCode }
+    return this.api.get<TReceivingBoard>(`${this.url}/visits/board`, { params })
   }
 
   checkInWalkIn(req: TWalkInCheckInReq): Observable<TVisit> {
