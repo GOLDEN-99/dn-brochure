@@ -52,7 +52,7 @@ describe('ReceivingBoardPageComponent', () => {
 
   const create = async (data: TReceivingBoard = board()) => {
     api = jasmine.createSpyObj<ReceivingApiService>('ReceivingApiService',
-      ['getConfig', 'getBoard', 'checkInWalkIn', 'checkInBooked', 'assignGate', 'finish', 'cancel', 'searchSuppliers'])
+      ['getConfig', 'getBoard', 'checkInWalkIn', 'checkInBooked', 'assignGate', 'finish', 'finishTime', 'cancel', 'searchSuppliers'])
     api.getConfig.and.returnValue(of(CONFIG))
     api.getBoard.and.returnValue(of(data))
     api.searchSuppliers.and.returnValue(of([]))
@@ -381,6 +381,111 @@ describe('ReceivingBoardPageComponent', () => {
 
       expect(api.assignGate).toHaveBeenCalledTimes(1)
       expect(component.isDoubleArmed(component.board()!.queue[0], component.occupied()[0])).toBeTrue()
+    })
+  })
+
+  describe('typed release time', () => {
+    const unloading = () => board({
+      gates: [gate(8, [visit(3, { status: 'UNLOADING', gateId: 8, gateName: '8', calledAt: '2026-11-25T10:00:00' })])],
+      done: [visit(5, { status: 'DONE', calledAt: '2026-11-25T09:00:00', finishedAt: '2026-11-25T09:45:00' })],
+    })
+    const root = () => fixture.nativeElement as HTMLElement
+    const press = (label: string) => {
+      Array.from(root().querySelectorAll('button')).find(b => b.textContent!.trim() === label)!.click()
+      fixture.detectChanges()
+    }
+    const editors = () => root().querySelectorAll('[data-testid="release-editor"]')
+    const input = () => editors()[0].querySelector('input')!
+    const type = (time: string) => {
+      input().value = time
+      input().dispatchEvent(new Event('input'))
+      fixture.detectChanges()
+    }
+    const showDone = () => {
+      component.showDone.set(true)
+      fixture.detectChanges()
+    }
+
+    beforeEach(() => jasmine.clock().install().mockDate(new Date(2026, 10, 25, 12, 30)))
+    afterEach(() => jasmine.clock().uninstall())
+
+    it('defaults to now and sends the typed time with the staff code', async () => {
+      await create(unloading())
+      api.finish.and.returnValue(of(visit(3, { status: 'DONE' })))
+      press('ระบุเวลาออก')
+      expect(input().value).toBe('12:30')
+
+      type('11:15')
+      press('ยืนยัน')
+
+      expect(api.finish).toHaveBeenCalledOnceWith(3, { finishedAt: '2026-11-25T11:15', by: '4065' })
+      expect(editors().length).toBe(0)
+      expect(api.getBoard).toHaveBeenCalledTimes(2)
+    })
+
+    it('corrects a finished truck through finish-time, starting from its release time', async () => {
+      await create(unloading())
+      api.finishTime.and.returnValue(of(visit(5, { status: 'DONE' })))
+      showDone()
+      press('แก้เวลาออก')
+      expect(input().value).toBe('09:45')
+
+      type('09:30')
+      press('ยืนยัน')
+
+      expect(api.finishTime).toHaveBeenCalledOnceWith(5, { finishedAt: '2026-11-25T09:30', by: '4065' })
+      expect(api.finish).not.toHaveBeenCalled()
+      expect(editors().length).toBe(0)
+    })
+
+    for (const [time, message] of [['09:59', 'ไม่ก่อนเวลาที่เรียกเข้าประตู'], ['12:31', 'ไม่เกินเวลาปัจจุบัน']]) {
+      it(`refuses ${time} without calling the API`, async () => {
+        await create(unloading())
+        press('ระบุเวลาออก')
+
+        type(time)
+        press('ยืนยัน')
+
+        expect(editors()[0].textContent).toContain(message)
+        expect(api.finish).not.toHaveBeenCalled()
+      })
+    }
+
+    it('shows the server refusal as sent and keeps the typed time', async () => {
+      await create(unloading())
+      api.finish.and.returnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { error: 'เวลาออกอยู่ในอนาคต' } })))
+      press('ระบุเวลาออก')
+
+      type('11:00')
+      press('ยืนยัน')
+
+      expect(toast.danger).toHaveBeenCalledOnceWith('เวลาออกอยู่ในอนาคต')
+      expect(input().value).toBe('11:00')
+      expect(api.getBoard).toHaveBeenCalledTimes(2)
+    })
+
+    it('has one editor open at a time', async () => {
+      await create(unloading())
+      showDone()
+
+      press('ระบุเวลาออก')
+      press('แก้เวลาออก')
+
+      expect(editors().length).toBe(1)
+      expect(input().value).toBe('09:45')
+      press('ปิด')
+      expect(editors().length).toBe(0)
+    })
+
+    it('marks an edited release time in the finished list only', async () => {
+      await create(board({ done: [
+        visit(5, { status: 'DONE', finishedAt: '2026-11-25T09:45:00', finishEditedBy: '4065', finishEditedAt: '2026-11-25T12:00:00' }),
+        visit(6, { status: 'DONE', finishedAt: '2026-11-25T09:50:00', finishEditedBy: null }),
+      ] }))
+      showDone()
+
+      expect(text().match(/แก้ไขเวลาโดย/g)?.length).toBe(1)
+      expect(text()).toContain('แก้ไขเวลาโดย 4065')
     })
   })
 

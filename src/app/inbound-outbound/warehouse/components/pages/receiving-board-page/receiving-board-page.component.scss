@@ -10,6 +10,10 @@
     background: var(--bs-success-bg-subtle);
   }
 
+  &__release {
+    max-width: 20rem;
+  }
+
   // A gate of the type that suits this truck. A hint only; every gate stays clickable.
   &__suggested {
     font-weight: 700;
