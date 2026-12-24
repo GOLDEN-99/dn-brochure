@@ -11,6 +11,7 @@ import {
   TPosMonitorScope,
   TPosMonitorState,
   TPosMonitorTab,
+  TPosMonitorTransferStatus,
 } from './pos-monitor.types';
 
 export const MAX_RANGE_DAYS = 31
@@ -24,12 +25,25 @@ type TCheckInfo = { title: string; next: string; tab: TPosMonitorTab | null }
 export const CHECK_INFO: Record<TPosMonitorCheckKey, TCheckInfo> = {
   APP_MIX: { title: 'ขายผ่าน DrugFront', next: 'ถามสาขาว่าสลับโปรแกรมเพราะอะไร แล้วแก้ล็อตหลังปิดยอด', tab: 'usage' },
   LOT_GAP: { title: 'ล็อตไม่ตรงสต๊อก', next: 'ดูแผนแก้ล็อต แล้วให้ IT รันหลังสาขาปิดยอด', tab: 'lots' },
+  TRANSFER: { title: 'โอนระหว่างสาขา', next: 'ดูใบโอนที่ค้างหรือไม่มีล็อต แล้วทำตามที่บอกในแต่ละใบ', tab: 'transfer' },
   MEMBER_TYPE: { title: 'สมาชิกยังไม่เป็น HUG Club', next: 'ให้ IT ปรับประเภทสมาชิกตามรายการ', tab: 'close' },
   CLOSE: { title: 'เงินสดตอนปิดยอด', next: 'ตรวจใบคืนและบิลที่ขายใหม่กับสาขา', tab: 'close' },
   CRM_SEND: { title: 'ส่งแต้ม LINE CRM', next: 'ให้ IT ตรวจรายการที่ส่งไม่สำเร็จ', tab: 'close' },
   ETAX_SEND: { title: 'ส่ง e-Tax', next: 'ให้สาขาส่งใบกำกับใหม่ หรือแจ้ง IT', tab: 'close' },
   TILL: { title: 'เครื่องถูกปฏิเสธ', next: 'ยืนยันเครื่องที่หน้ายืนยันเครื่อง POS', tab: null },
   OFFLINE: { title: 'บิลออฟไลน์', next: 'ตรวจวันที่ของบิลและเวลาของเครื่อง', tab: null },
+}
+
+/** What each transfer status is called and what to do about it. Rules: other-income-api docs/pos-monitor.md. */
+export const TRANSFER_INFO: Record<TPosMonitorTransferStatus, { label: string; next: string }> = {
+  LOST: { label: 'ปิดใบแล้ว ไม่มีผู้รับ', next: 'นับสินค้าทั้งสองสาขาก่อน แล้วให้ IT ปรับสต๊อก' },
+  SENT_TWICE: { label: 'ส่งซ้ำจากสองโปรแกรม', next: 'นับสินค้าทั้งสองสาขาก่อน แล้วให้ IT คืนสต๊อกที่ตัดเกิน' },
+  NO_RECEIVER: { label: 'ปลายทางกดรับไม่ได้', next: 'อย่าส่งใบนี้ซ้ำใน DrugFront แจ้ง IT ปิดใบให้' },
+  OUT_NO_LOT: { label: 'ส่งออกโดยไม่ตัดล็อต', next: 'ให้ IT ตัดล็อตตามใบโอน' },
+  WAIT_LOT: { label: 'รับเข้าแล้ว รอล็อต', next: 'ให้สาขาระบุล็อตจากกล่องในหน้าขอโอนของ DrugPOS หรือแจ้ง IT' },
+  IN_TRANSIT: { label: 'ระหว่างทาง', next: 'ถามสาขาปลายทางว่าได้รับของหรือยัง' },
+  LOT_FIXED: { label: 'ล็อตตรงแล้ว', next: '' },
+  DONE: { label: 'เรียบร้อย', next: '' },
 }
 
 const STATE: Record<TPosMonitorState, { label: string; css: string }> = {
@@ -49,9 +63,12 @@ export const programLabel = (program: TPosMonitorProgram) => (program === 'DrugF
 
 const RANK: Partial<Record<TPosMonitorState, number>> = { PROBLEM: 0, UNKNOWN: 1, WARN: 2 }
 
+/** A check this page does not know yet (a newer API) is left out, so it cannot break the page. */
+export const knownChecks = (checks: readonly TPosMonitorCheck[]) => checks.filter(c => c.key in CHECK_INFO)
+
 /** Checks someone has to act on, worst first. One that could not run is among them: it is not OK. */
 export function openChecks(checks: readonly TPosMonitorCheck[]): TPosMonitorCheck[] {
-  return checks.filter(c => c.state in RANK).sort((a, b) => RANK[a.state]! - RANK[b.state]!)
+  return knownChecks(checks).filter(c => c.state in RANK).sort((a, b) => RANK[a.state]! - RANK[b.state]!)
 }
 
 // ── dates ──

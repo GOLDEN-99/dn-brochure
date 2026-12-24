@@ -60,6 +60,7 @@
         @case ('overview') { <app-pos-monitor-overview [scope]="s" (openTab)="tab.set($event)" /> }
         @case ('usage') { <app-pos-monitor-usage [scope]="s" /> }
         @case ('lots') { <app-pos-monitor-lots [scope]="s" /> }
+        @case ('transfer') { <app-pos-monitor-transfers [scope]="s" /> }
         @case ('close') { <app-pos-monitor-close [scope]="s" /> }
       }
     }
