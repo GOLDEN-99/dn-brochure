@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, map, Observable, of, startWith, Subject, switchMap, combineLatest } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ReceivingApiService } from '../../../services/receiving-api.service';
-import { addDays } from '../../../../shared/libs/po-booking.util';
+import { addDays } from '../../../../shared/libs/open-days.util';
 import { buildPrintRows, TPrintRow } from '../../../../shared/libs/print-list.util';
 import { apiErrorMessage } from '../../../../shared/libs/receiving.util';
 import { clockLabel, localMinute } from '../../../../shared/libs/release-time.util';

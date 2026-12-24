@@ -36,7 +36,7 @@ export type TPoCancelReq = { cancelledBy: string, visitId: number }
 export type TAvailabilityState =
   | { kind: 'loading' }
   | { kind: 'ready', rows: TSupplierAvailability[] }
-  | { kind: 'failed' }
+  | { kind: 'failed', message: string }
 
 /**
  * The window staff chose. `auto` ("no window": the API picks the last one of the day) is only the initial

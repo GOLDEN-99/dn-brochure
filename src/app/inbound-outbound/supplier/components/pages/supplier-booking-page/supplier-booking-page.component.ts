@@ -3,7 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { finalize } from 'rxjs';
 import { SupplierBookingApiService } from '../../../services/supplier-booking-api.service';
-import { apiErrorMessage, classifyBills, isRefusal, parseBillCount, SIZE_LABEL } from '../../../../shared/libs/receiving.util';
+import { apiErrorCode, apiErrorMessage, classifyBills, isRefusal, parseBillCount, SIZE_LABEL } from '../../../../shared/libs/receiving.util';
 import {
   cleanExtraOrders,
   COMP_LABEL,
@@ -15,6 +15,7 @@ import {
   viewForInfo,
   viewForLoadError,
 } from '../../../../shared/libs/supplier-booking.util';
+import { closedDayText, closedWeekdaysNote, isClosedDay, nextOpenDay } from '../../../../shared/libs/open-days.util';
 import { FIELD_MAX, noteCounter } from '../../../../shared/libs/field-limits';
 import { BOOKING_GONE_TEXT } from '../../../../shared/libs/po-booking.util';
 import { TCompType } from '../../../../shared/types/receiving.type';
@@ -48,6 +49,7 @@ export class SupplierBookingPageComponent {
   readonly sizeLabel = SIZE_LABEL
   readonly dateLabel = thaiDateLabel
   readonly refLabel = orderRefLabel
+  readonly closedWeekdaysNote = closedWeekdaysNote
 
   readonly view = signal<TSupplierBookingView>({ kind: 'loading' })
 
@@ -55,7 +57,8 @@ export class SupplierBookingPageComponent {
   readonly date = signal('')
   readonly availability = signal<TSupplierAvailability[]>([])
   readonly availabilityLoading = signal(false)
-  readonly availabilityFailed = signal(false)
+  /** Why the windows of the chosen date could not be read; empty when they were. */
+  readonly availabilityError = signal('')
   readonly windowId = signal<number | null>(null)
   readonly billCount = signal('1')
   readonly extraRows = signal<TExtraOrderRow[]>([])
@@ -86,6 +89,12 @@ export class SupplierBookingPageComponent {
     })
   })
 
+  /** Why the chosen date cannot be booked, when it is a closed weekday. */
+  readonly closedDay = computed(() => {
+    const info = this.formInfo()
+    return info && isClosedDay(this.date(), info.closedWeekdays) ? closedDayText(this.date()) : null
+  })
+
   readonly sizePreview = computed(() => {
     const info = this.formInfo()
     const n = parseBillCount(this.billCount())
@@ -114,7 +123,7 @@ export class SupplierBookingPageComponent {
     if (next.kind === 'form') {
       this.windowId.set(null)
       this.error.set(notice)
-      this.setDate(info.bookableFrom)
+      this.setDate(nextOpenDay(info.bookableFrom, info.closedWeekdays, info.bookableTo) ?? info.bookableFrom)
     }
   }
 
@@ -126,11 +135,13 @@ export class SupplierBookingPageComponent {
     this.date.set(date)
     this.windowId.set(null)
     this.availability.set([])
-    this.availabilityFailed.set(false)
+    this.availabilityLoading.set(false)
+    this.availabilityError.set('')
     if (date) this.loadAvailability(date)
   }
 
   private loadAvailability(date: string) {
+    if (this.closedDay()) return
     this.availabilityLoading.set(true)
     this.api.getAvailability(this.token, date)
       .pipe(finalize(() => { if (this.date() === date) this.availabilityLoading.set(false) }))
@@ -139,7 +150,8 @@ export class SupplierBookingPageComponent {
         error: (err: HttpErrorResponse) => {
           if (this.date() !== date) return
           if (err.status === 401) return this.view.set({ kind: 'invalidLink' })
-          this.availabilityFailed.set(true)
+          const refusal = apiErrorCode(err) === 'CLOSED_DAY' ? apiErrorMessage(err) : null
+          this.availabilityError.set(refusal ?? 'โหลดช่วงเวลาไม่สำเร็จ กรุณาเลือกวันที่อีกครั้ง')
         },
       })
   }

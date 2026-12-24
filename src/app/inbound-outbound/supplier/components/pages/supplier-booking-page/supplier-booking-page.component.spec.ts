@@ -274,6 +274,76 @@ describe('SupplierBookingPageComponent', () => {
     })
   })
 
+  describe('closed weekdays', () => {
+    // 2026-12-06 is a Sunday.
+    const closed: TSupplierBookingInfo = { ...INFO, bookableFrom: '2026-12-06', closedWeekdays: [0] }
+    const pick = (value: string) => {
+      const date = q<HTMLInputElement>('booking-date')!
+      date.value = value
+      date.dispatchEvent(new Event('change'))
+      fixture.detectChanges()
+    }
+
+    it('starts on the first open day and names the closed one under the date', () => {
+      create('tok', of(closed))
+
+      expect(q<HTMLInputElement>('booking-date')!.value).toBe('2026-12-07')
+      expect(api.getAvailability.calls.allArgs()).toEqual([['tok', '2026-12-07']])
+      expect(q('booking-closed-days')!.textContent!.trim()).toBe('คลังปิดรับสินค้าทุกวันอาทิตย์')
+      expect(q('booking-closed-day')).toBeNull()
+    })
+
+    it('on a picked Sunday says so, reads no availability and cannot be submitted', () => {
+      create('tok', of(closed))
+      q('booking-window-2')!.click()
+      api.getAvailability.calls.reset()
+
+      pick('2026-12-13')
+
+      expect(q('booking-closed-day')!.textContent!.trim()).toBe('คลังไม่รับสินค้าวันอาทิตย์ กรุณาเลือกวันอื่น')
+      expect(q('booking-window-2')).toBeNull()
+      expect(q<HTMLButtonElement>('booking-submit')!.disabled).toBeTrue()
+      expect(api.getAvailability).not.toHaveBeenCalled()
+
+      pick('2026-12-14')
+      expect(q('booking-closed-day')).toBeNull()
+      expect(q('booking-window-2')).toBeTruthy()
+      expect(q<HTMLButtonElement>('booking-submit')!.disabled).toBeFalse()
+    })
+
+    it('shows nothing about closed days for an API that does not send them', () => {
+      create('tok', of({ ...INFO, bookableFrom: '2026-12-06' }))
+
+      expect(q<HTMLInputElement>('booking-date')!.value).toBe('2026-12-06')
+      expect(q('booking-closed-days')).toBeNull()
+      expect(q('booking-closed-day')).toBeNull()
+    })
+
+    const refusal = () => new HttpErrorResponse({ status: 400, error: { error: 'คลังไม่รับสินค้าวันพุธ', code: 'CLOSED_DAY' } })
+
+    it('shows a CLOSED_DAY refusal of a stale page and keeps the form', () => {
+      create()
+      api.book.and.returnValue(throwError(refusal))
+      q('booking-window-2')!.click()
+      type('booking-note', 'โน้ต')
+      q('booking-submit')!.click()
+      fixture.detectChanges()
+
+      expect(q('booking-error')!.textContent!.trim()).toBe('คลังไม่รับสินค้าวันพุธ')
+      expect(q<HTMLTextAreaElement>('booking-note')!.value).toBe('โน้ต')
+      expect(fixture.componentInstance.windowId()).toBe(2)
+    })
+
+    it('shows a CLOSED_DAY refusal of the availability read', () => {
+      create()
+      api.getAvailability.and.returnValue(throwError(refusal))
+
+      pick('2026-12-09')
+
+      expect(q('booking-availability-error')!.textContent!.trim()).toBe('คลังไม่รับสินค้าวันพุธ')
+    })
+  })
+
   describe('booked', () => {
     beforeEach(() => create('tok', of({ ...INFO, currentBooking: BOOKING })))
 

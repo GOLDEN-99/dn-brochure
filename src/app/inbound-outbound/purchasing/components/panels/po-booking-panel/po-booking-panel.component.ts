@@ -2,9 +2,10 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { OtherIncomeEmplAuthService } from '../../../../../other-income/shared/services/other-income-empl-auth.service';
-import { apiErrorMessage, classifyBills, isRefusal, parseBillCount, SIZE_LABEL } from '../../../../shared/libs/receiving.util';
+import { apiErrorCode, apiErrorMessage, classifyBills, isRefusal, parseBillCount, SIZE_LABEL } from '../../../../shared/libs/receiving.util';
 import {
   buildBookReq,
+  AVAILABILITY_FAILED_TEXT,
   BOOK_FAILED_TEXT,
   BOOKING_GONE_TEXT,
   cancelBlockedText,
@@ -23,9 +24,10 @@ import {
   VISIT_STATUS_LABEL,
   WINDOW_REFUSED_TEXT,
 } from '../../../../shared/libs/po-booking.util';
+import { closedDayText, closedWeekdaysNote, isClosedDay } from '../../../../shared/libs/open-days.util';
 import { isWindowFull, MAX_EXTRA_ORDERS, orderPaste, orderRefLabel, thaiDateLabel } from '../../../../shared/libs/supplier-booking.util';
 import { FIELD_MAX, noteCounter } from '../../../../shared/libs/field-limits';
-import { TPoBookingInfo, TPoBookingPanel, TPoRef, TWindowChoice } from '../../../../shared/types/po-booking.type';
+import { TAvailabilityState, TPoBookingInfo, TPoBookingPanel, TPoRef, TWindowChoice } from '../../../../shared/types/po-booking.type';
 import { TCompType } from '../../../../shared/types/receiving.type';
 import { TExtraOrderRow, TSupplierAvailability } from '../../../../shared/types/supplier.type';
 import { PoEmailApiService } from '../../../services/po-email-api.service';
@@ -64,6 +66,7 @@ export class PoBookingPanelComponent implements OnInit {
   readonly cancelBlockedText = cancelBlockedText
   readonly isPoClosed = isPoClosed
   readonly fallbackNotice = fallbackNotice
+  readonly closedWeekdaysNote = closedWeekdaysNote
 
   readonly panel = signal<TPoBookingPanel>({ kind: 'loading', ref: { compType: 'HU', orderNumb: '' } })
 
@@ -98,9 +101,18 @@ export class PoBookingPanelComponent implements OnInit {
     return f && n !== null ? SIZE_LABEL[classifyBills(n, f.info)] : null
   })
 
+  /** Why the chosen date cannot be booked, when it is a closed weekday. */
+  readonly closedDay = computed(() => {
+    const f = this.formView()
+    return f && isClosedDay(this.date(), f.info.closedWeekdays) ? closedDayText(this.date()) : null
+  })
+
+  /** With the date left empty the API picks its own day, so the hint names that one. */
   readonly hint = computed(() => {
     const f = this.formView()
-    return f && this.windowChoice().kind === 'auto' ? noWindowHint(this.date(), f.info.fallbackTries) : null
+    return f && this.windowChoice().kind === 'auto'
+      ? noWindowHint(this.date() || defaultVisitDate(f.info), f.info.fallbackTries)
+      : null
   })
 
   ngOnInit() {
@@ -147,7 +159,7 @@ export class PoBookingPanelComponent implements OnInit {
 
   private loadAvailability(date: string) {
     this.setAvailability({ kind: 'loading' })
-    if (!date) return
+    if (!date || this.closedDay()) return
     const ref = this.po()
     this.api.getAvailability(ref.compType, ref.orderNumb, date).subscribe({
       next: rows => {
@@ -155,9 +167,10 @@ export class PoBookingPanelComponent implements OnInit {
         this.setAvailability({ kind: 'ready', rows })
         this.recheckChoice(rows, date)
       },
-      error: () => {
+      error: (err: HttpErrorResponse) => {
         if (this.date() !== date) return
-        this.setAvailability({ kind: 'failed' })
+        const refusal = apiErrorCode(err) === 'CLOSED_DAY' ? apiErrorMessage(err) : null
+        this.setAvailability({ kind: 'failed', message: refusal ?? AVAILABILITY_FAILED_TEXT })
         this.recheckChoice(null, date)
       },
     })
@@ -168,7 +181,7 @@ export class PoBookingPanelComponent implements OnInit {
     this.windowChoice.update(choice => recheckWindowChoice(choice, rows, windows, date))
   }
 
-  private setAvailability(availability: { kind: 'loading' } | { kind: 'ready', rows: TSupplierAvailability[] } | { kind: 'failed' }) {
+  private setAvailability(availability: TAvailabilityState) {
     this.panel.update(p => p.kind === 'form' || p.kind === 'saving' ? { ...p, availability } : p)
   }
 
