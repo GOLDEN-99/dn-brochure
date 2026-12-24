@@ -1,5 +1,5 @@
 @page {
-  size: A4 portrait;
+  size: A4 landscape;
   margin: 10mm;
 }
 
@@ -8,7 +8,7 @@
 
   &__sheet {
     width: 100%;
-    min-width: 46rem; // phones scroll the sheet sideways instead of crushing the write-in boxes
+    min-width: 60rem; // phones scroll the sheet sideways instead of crushing the write-in boxes
     table-layout: fixed;
     border-collapse: collapse;
     font-size: 0.8rem;

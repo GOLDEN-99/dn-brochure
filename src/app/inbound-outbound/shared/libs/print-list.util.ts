@@ -23,6 +23,7 @@ export type TPrintRow = {
   sizeLabel: string
   gateTypeLabel: string
   bookedBy: string
+  phone: string
   arrivedAt: string
   gateName: string
   finishedAt: string
@@ -70,6 +71,7 @@ export function buildPrintRows(board: TReceivingBoard): TPrintRow[] {
     sizeLabel: SIZE_LABEL[v.sizeClass],
     gateTypeLabel: GATE_TYPE_LABEL[preferredGateTypeOf(v)],
     bookedBy: v.source === 'WALK_IN' || !v.createdBy ? '' : v.createdBy === 'SUPPLIER' ? 'ซัพพลายเออร์' : v.createdBy,
+    phone: v.driverPhone ?? '',
     arrivedAt: clockLabel(v.arrivedAt),
     gateName: v.gateName ?? '',
     finishedAt: clockLabel(v.finishedAt),

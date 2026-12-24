@@ -113,11 +113,12 @@ list and no count. When not empty, a red section above the queue (both views) li
 `warehouse/print?date=yyyy-MM-dd` (default tomorrow by the device clock) reads the same board endpoint with `date`.
 
 - **One layout for any day** (`buildPrintRows`): booked trucks by window, then walk-ins by queue number, cancelled last under their
-  own heading (not counted). Unknown queue number, arrival, gate and release are empty cells to write in: the sheet is the
-  fallback when the screen is down.
+  own heading (not counted). Unknown queue number, phone, arrival, gate and release are empty cells to write in: the sheet is
+  the fallback when the screen is down.
+- Columns: คิว, ช่วงเวลา, ผู้ส่งสินค้า / ใบสั่งซื้อ / หมายเหตุ, บิล / ขนาด / ประตูแนะนำ, จองโดย, เบอร์โทร (`driverPhone`), มาถึง, ประตู, ออก, สถานะ.
 - "พิมพ์เมื่อ" is stamped on `beforeprint` (button and Ctrl+P); "ข้อมูล ณ" is the board's `serverNow`, so a reprint of a page left
   open shows its data is old. The page does not refresh itself.
-- The sheet header sits in `thead` so it repeats on every page. Screen-only controls use `d-print-none`; `@page` is A4 portrait.
+- The sheet header sits in `thead` so it repeats on every page. Screen-only controls use `d-print-none`; `@page` is A4 landscape.
 
 ## Refusals from the API
 

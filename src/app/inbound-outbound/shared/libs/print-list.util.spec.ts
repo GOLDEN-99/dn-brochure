@@ -43,7 +43,7 @@ describe('buildPrintRows', () => {
     })] }))
 
     expect(row).toEqual(jasmine.objectContaining({
-      queueNo: '', arrivedAt: '', gateName: '', finishedAt: '',
+      queueNo: '', phone: '', arrivedAt: '', gateName: '', finishedAt: '',
       orders: 'HU 123, DN D7', note: 'ยาเย็น', billCount: 8, sizeLabel: 'ใหญ่', gateTypeLabel: 'รถใหญ่',
       bookedBy: 'ซัพพลายเออร์', status: 'จองแล้ว',
     }))
@@ -59,6 +59,12 @@ describe('buildPrintRows', () => {
       queueNo: '1', arrivedAt: '09:50', gateName: '7', finishedAt: '11:20', editedMarker: 'แก้ไขเวลาโดย 4065', bookedBy: '1001', orders: 'DN',
     }))
     expect(plain.editedMarker).toBe('')
+  })
+
+  it('carries the driver phone when the visit has one', () => {
+    const [row] = buildPrintRows(board({ expected: [visit(1, { driverPhone: '081-234-5678' })] }))
+
+    expect(row.phone).toBe('081-234-5678')
   })
 
   it('is empty for a day with no trucks', () => {

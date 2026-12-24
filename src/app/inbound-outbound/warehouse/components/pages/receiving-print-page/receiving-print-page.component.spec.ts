@@ -75,6 +75,17 @@ describe('ReceivingPrintPageComponent', () => {
     expect(root().querySelectorAll('[data-testid="print-row"]').length).toBe(1)
   })
 
+  it('has a phone column, filled when known and left empty to write in otherwise', async () => {
+    api.getBoard.and.returnValue(of(board({ expected: [visit(1, { driverPhone: '081-234-5678' }), visit(2)] })))
+    await open()
+
+    const headers = Array.from(root().querySelectorAll('thead tr:last-child th')).map(th => th.textContent!.trim())
+    const column = headers.indexOf('เบอร์โทร')
+    const cells = Array.from(root().querySelectorAll('[data-testid="print-row"]')).map(tr => tr.children[column].textContent!.trim())
+
+    expect(cells).toEqual(['081-234-5678', ''])
+  })
+
   it('takes the date from the URL and ignores one that is not a date', async () => {
     await open('/print?date=2026-11-24')
     expect(api.getBoard).toHaveBeenCalledWith('BMS', '2026-11-24')
