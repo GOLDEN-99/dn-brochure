@@ -1,0 +1,10 @@
+.po-text {
+  max-width: 44rem;
+  font-size: 14px;
+}
+
+.po-text__legacy {
+  white-space: pre-wrap;
+  max-height: 10rem;
+  overflow: auto;
+}

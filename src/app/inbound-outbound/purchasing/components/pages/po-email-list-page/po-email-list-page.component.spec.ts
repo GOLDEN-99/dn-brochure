@@ -7,13 +7,14 @@ import { of, throwError } from 'rxjs';
 import { ApiService } from '../../../../../shared/services/api.service';
 import { ToastService } from '../../../../../service/toast/toast.service';
 import { environment } from '../../../../../../environments/environment';
-import { TPoEmailRow } from '../../../../shared/types/po-email.type';
+import { TPoEmailRow, TPoEmailSendConfig } from '../../../../shared/types/po-email.type';
 import { DocumentTabService, TDocumentTab } from '../../../services/document-tab.service';
 import { PoEmailListPageComponent } from './po-email-list-page.component';
 
 const URL = `${environment.oi}/inbound-outbound/po-emails`
 const HINT = 'สร้างจากข้อมูลปัจจุบัน อาจต่างจากฉบับที่ส่งไปแล้ว'
 const PAGE = '/inbound-outbound/purchasing/po-emails'
+const LIVE: TPoEmailSendConfig = { mode: 'live', redirectTo: [], allowedDomains: [], testSuppliers: null }
 
 const row = (over: Partial<TPoEmailRow> = {}): TPoEmailRow => ({
   compType: 'HU', orderNumb: 'PO2600001', orderDate: '2026-12-01', compCode: 'S01', compName: 'ซัพ หนึ่ง',
@@ -30,6 +31,9 @@ describe('PoEmailListPageComponent', () => {
   let toast: jasmine.SpyObj<ToastService>
 
   const el = () => harness.routeNativeElement as HTMLElement
+  /** The list answers `list`; send-config, read once on open, answers live. */
+  const listReturns = (list: unknown) => apiSpy.get.and.callFake(((url: string) =>
+    url.endsWith('/send-config') ? of(LIVE) : list) as any)
   const rows = () => Array.from(el().querySelectorAll('[data-row="po"]'))
   const text = (n: Element) => n.textContent!.replace(/\s+/g, ' ').trim()
 
@@ -41,7 +45,7 @@ describe('PoEmailListPageComponent', () => {
 
   beforeEach(() => {
     apiSpy = jasmine.createSpyObj('ApiService', ['get'])
-    apiSpy.get.and.returnValue(of([
+    listReturns(of([
       row(),
       row({ compType: 'DN', orderNumb: 'DN2600002', recipients: ['c@y.com'], badRecipients: ['not-mail'], approval: 'waitApprove', orderStat: '2', allTotal: null, emailSent: null, booked: true }),
     ]) as any)
@@ -76,10 +80,12 @@ describe('PoEmailListPageComponent', () => {
     expect(text(rows()[1])).toContain('รับบางส่วน')
     expect(text(rows()[1])).toContain('ไม่ได้บันทึก (DN)')
     expect(text(el().querySelector('[data-test="count"]')!)).toBe('2 รายการ')
-    // No send button yet: the row actions are the PO document and the arrival memo.
+    // Row actions: send, arrival memo, PO document. The DN row waits for approval, so its send is off.
     const buttons = Array.from(el().querySelectorAll('table button'))
-    expect(buttons.length).toBe(4)
-    expect(buttons.every(b => b.matches('[data-test="open-document"], [data-test="open-booking"]'))).toBeTrue()
+    expect(buttons.length).toBe(6)
+    expect(buttons.every(b => b.matches('[data-test="open-send"], [data-test="open-document"], [data-test="open-booking"]'))).toBeTrue()
+    expect(rows()[0].querySelector<HTMLButtonElement>('[data-test="open-send"]')!.disabled).toBeFalse()
+    expect(rows()[1].querySelector<HTMLButtonElement>('[data-test="open-send"]')!.disabled).toBeTrue()
     expect(text(rows()[0].querySelector('[data-test="open-booking"]')!)).toBe('จองคิว')
     expect(text(rows()[1].querySelector('[data-test="open-booking"]')!)).toBe('ดูการจอง')
   })
@@ -117,7 +123,7 @@ describe('PoEmailListPageComponent', () => {
   })
 
   it('shows the API error text on a 400', async () => {
-    apiSpy.get.and.returnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { error: 'range is over 180 days' } })))
+    listReturns(throwError(() => new HttpErrorResponse({ status: 400, error: { error: 'range is over 180 days' } })))
     await open()
 
     expect(text(el().querySelector('[data-test="error"]')!)).toBe('range is over 180 days')
@@ -125,14 +131,14 @@ describe('PoEmailListPageComponent', () => {
   })
 
   it('shows a generic text when the failure has no { error } body', async () => {
-    apiSpy.get.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500, error: 'boom' })))
+    listReturns(throwError(() => new HttpErrorResponse({ status: 500, error: 'boom' })))
     await open()
 
     expect(text(el().querySelector('[data-test="error"]')!)).toBe('โหลดรายการใบสั่งซื้อไม่สำเร็จ')
   })
 
   it('shows an empty-state row when nothing matches', async () => {
-    apiSpy.get.and.returnValue(of([]) as any)
+    listReturns(of([]) as any)
     await open()
 
     expect(text(el())).toContain('ไม่พบข้อมูล')
@@ -226,7 +232,7 @@ describe('PoEmailListPageComponent', () => {
     })
 
     it('warns that the document may differ only on rows already e-mailed', async () => {
-      apiSpy.get.and.returnValue(of([
+      listReturns(of([
         row({ orderNumb: 'PO1', emailSent: true }),
         row({ orderNumb: 'PO2', emailSent: false }),
         row({ compType: 'DN', orderNumb: 'DN3', emailSent: null }),

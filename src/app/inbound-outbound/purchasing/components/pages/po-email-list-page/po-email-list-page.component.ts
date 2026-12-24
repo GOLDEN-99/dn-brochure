@@ -21,10 +21,20 @@ import {
   sentLabel,
   wasEmailed,
 } from '../../../../shared/libs/po-email.util';
-import { TPoEmailFilter, TPoEmailRow, TPoEmailState, TPoEmailView } from '../../../../shared/types/po-email.type';
+import { CONFIG_FAILED_TEXT, lastSendLabel, rowAfterSend, sendBlockedReason, sendModeNotice } from '../../../../shared/libs/po-email-send.util';
+import {
+  TPoEmailFilter,
+  TPoEmailRow,
+  TPoEmailSendConfig,
+  TPoEmailSendRes,
+  TPoEmailState,
+  TPoEmailView,
+} from '../../../../shared/types/po-email.type';
 import { DocumentTabService } from '../../../services/document-tab.service';
 import { PoEmailApiService } from '../../../services/po-email-api.service';
 import { PoBookingPanelComponent } from '../../panels/po-booking-panel/po-booking-panel.component';
+import { PoSendPanelComponent } from '../../panels/po-send-panel/po-send-panel.component';
+import { PoTextPanelComponent } from '../../panels/po-text-panel/po-text-panel.component';
 
 const LOAD_FAILED = 'โหลดรายการใบสั่งซื้อไม่สำเร็จ'
 const DOCUMENT_FAILED = 'เปิดใบสั่งซื้อไม่สำเร็จ'
@@ -32,14 +42,24 @@ const DOCUMENT_TAB_BLOCKED = 'เบราว์เซอร์บล็อก�
 
 const poKey = (row: Pick<TPoEmailRow, 'compType' | 'orderNumb'>) => `${row.compType}:${row.orderNumb}`
 
+/** The one panel open under a row: the arrival memo or the e-mail, never both. */
+type TRowPanel = { kind: 'booking' | 'send', key: string }
+
+/** `failed` keeps the send buttons on: the server still refuses what the page cannot check. */
+type TSendConfigState =
+  | { kind: 'loading' }
+  | { kind: 'ready', config: TPoEmailSendConfig }
+  | { kind: 'failed' }
+
 /**
- * Open HU and DN purchase orders that purchasing will e-mail to suppliers. No send button yet: it
- * waits for the e-mail format (SUPPLIER-PO-EMAIL-PLAN.md, step 3); each row can open its PO document.
+ * Open HU and DN purchase orders that purchasing e-mails to suppliers. Each row opens its PO document, its
+ * arrival memo or its send panel; the company's standing text is edited above the list. The server's send
+ * mode (off / test inbox / live) is read once and shown as a banner.
  * Filters live in the URL query, next to `emplCode`, so a filtered list can be bookmarked and shared.
  */
 @Component({
   selector: 'app-po-email-list-page',
-  imports: [DatePipe, DecimalPipe, FormsModule, DatePickerComponent, PoBookingPanelComponent],
+  imports: [DatePipe, DecimalPipe, FormsModule, DatePickerComponent, PoBookingPanelComponent, PoSendPanelComponent, PoTextPanelComponent],
   templateUrl: './po-email-list-page.component.html',
   styleUrl: './po-email-list-page.component.scss',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -58,14 +78,27 @@ export class PoEmailListPageComponent {
   readonly sentLabel = sentLabel
   readonly isWaitingApproval = isWaitingApproval
   readonly wasEmailed = wasEmailed
+  readonly lastSendLabel = lastSendLabel
+  readonly configFailedText = CONFIG_FAILED_TEXT
 
   readonly view = signal<TPoEmailView>({ kind: 'loading' })
 
   /** Rows whose PO document is being fetched (`compType:orderNumb`): their button is disabled. */
   readonly openingDocuments = signal<ReadonlySet<string>>(new Set())
 
-  /** The row whose arrival-memo panel is open (`compType:orderNumb`); one at a time. */
-  readonly bookingKey = signal<string | null>(null)
+  readonly rowPanel = signal<TRowPanel | null>(null)
+
+  readonly textPanelOpen = signal(false)
+
+  readonly sendConfig = signal<TSendConfigState>({ kind: 'loading' })
+  readonly config = computed(() => {
+    const c = this.sendConfig()
+    return c.kind === 'ready' ? c.config : null
+  })
+  readonly modeNotice = computed(() => {
+    const c = this.config()
+    return c ? sendModeNotice(c) : null
+  })
 
   private readonly queryParamMap = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
@@ -76,6 +109,10 @@ export class PoEmailListPageComponent {
   readonly toDate = computed<NgbDateStruct>(() => isoToNgbDate(this.filter().to))
 
   constructor() {
+    this.api.getSendConfig().subscribe({
+      next: config => this.sendConfig.set({ kind: 'ready', config }),
+      error: () => this.sendConfig.set({ kind: 'failed' }),
+    })
     this.route.queryParamMap.pipe(
       map(params => filterFromQuery(params)),
       switchMap(filter => this.load(filter)),
@@ -89,12 +126,31 @@ export class PoEmailListPageComponent {
   setCompCode(value: string) { this.update({ compCode: value }) }
   setState(value: TPoEmailState) { this.update({ state: value }) }
 
-  poKeyOf = poKey
 
-  /** The same button closes the panel it opened; another row's button moves the panel there. */
-  toggleBooking(row: TPoEmailRow) {
+  isPanelOpen(kind: TRowPanel['kind'], row: TPoEmailRow): boolean {
+    const open = this.rowPanel()
+    return open?.kind === kind && open.key === poKey(row)
+  }
+
+  /** The same button closes the panel it opened; any other row button moves the one panel there. */
+  togglePanel(kind: TRowPanel['kind'], row: TPoEmailRow) {
     const key = poKey(row)
-    this.bookingKey.update(open => open === key ? null : key)
+    this.rowPanel.update(open => open?.kind === kind && open.key === key ? null : { kind, key })
+  }
+
+  closePanel() {
+    this.rowPanel.set(null)
+  }
+
+  sendBlocked(row: TPoEmailRow): string | null {
+    return sendBlockedReason(row, this.config())
+  }
+
+  /** A send went out: patch its row (last send, HU flag) without reloading the list, so the panel stays open. */
+  markSent(row: TPoEmailRow, sent: { res: TPoEmailSendRes, sentBy: string }) {
+    this.view.update(v => v.kind === 'loaded'
+      ? { ...v, rows: v.rows.map(r => poKey(r) === poKey(row) ? rowAfterSend(r, sent.res, sent.sentBy) : r) }
+      : v)
   }
 
   /** The panel found out whether the PO has an active booking: flip its row without reloading the list. */
@@ -144,7 +200,7 @@ export class PoEmailListPageComponent {
   /** Shows the spinner first, then the rows, or the API's own `{ error }` text when it refused the filter. */
   private load(filter: TPoEmailFilter): Observable<TPoEmailView> {
     this.view.set({ kind: 'loading' })
-    this.bookingKey.set(null)
+    this.rowPanel.set(null)
     return this.api.list(filterToApiParams(filter)).pipe(
       map((rows): TPoEmailView => ({ kind: 'loaded', rows })),
       catchError(err => of<TPoEmailView>({ kind: 'error', message: apiErrorMessage(err) ?? LOAD_FAILED })),

@@ -95,4 +95,33 @@ describe('PoEmailApiService', () => {
       req.flush(null, { status: 204, statusText: 'No Content' })
     })
   })
+
+  describe('e-mail', () => {
+    it('reads the send mode', () => {
+      svc.getSendConfig().subscribe()
+      const req = http.expectOne(`${base}/send-config`)
+      expect(req.request.method).toBe('GET')
+      req.flush({ mode: 'off', redirectTo: [], allowedDomains: [], testSuppliers: null })
+    })
+
+    it('reads and saves the standing text of one company', () => {
+      svc.getText('DN').subscribe()
+      const get = http.expectOne(`${base}/texts/DN`)
+      expect(get.request.method).toBe('GET')
+      get.flush({})
+      svc.saveText('HU', 'สถานที่จัดส่ง', '4065').subscribe()
+      const put = http.expectOne(`${base}/texts/HU`)
+      expect(put.request.method).toBe('PUT')
+      expect(put.request.body).toEqual({ text: 'สถานที่จัดส่ง', updatedBy: '4065' })
+      put.flush({})
+    })
+
+    it('posts a send to an encoded path', () => {
+      svc.send('HU', 'PO 26/001', { sentBy: '4065', to: null, resend: false, note: null }).subscribe()
+      const req = http.expectOne(`${base}/HU/PO%2026%2F001/send`)
+      expect(req.request.method).toBe('POST')
+      expect(req.request.body).toEqual({ sentBy: '4065', to: null, resend: false, note: null })
+      req.flush({})
+    })
+  })
 })

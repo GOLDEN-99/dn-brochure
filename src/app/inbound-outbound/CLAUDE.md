@@ -24,13 +24,16 @@ src/app/inbound-outbound/
 │   │       ├── receiving-board-page/      Check-in, queue, gates — the gate-house screen
 │   │       └── receiving-print-page/      One day's queue on paper (`?date=`, default tomorrow)
 │   └── services/receiving-api.service.ts
-├── purchasing/                          Employee gate: list of open POs to e-mail to suppliers (no send yet)
+├── purchasing/                          Employee gate: open POs, e-mailed to suppliers from their row
 │   ├── purchasing.routes.ts             PURCHASING_ROUTES: `purchasing/po-emails`
 │   ├── components/pages/po-email-list-page/   Filters in the URL query, one view-state union, table, PO PDF per row
 │   ├── components/panels/po-booking-panel/    Arrival memo: book / see / cancel a receiving window for one PO (inline under its row)
+│   ├── components/panels/po-send-panel/       E-mail one PO: where it goes, note, send, resend confirmation (inline under its row)
+│   ├── components/panels/po-text-panel/       The company's standing text in every PO e-mail (above the list)
 │   └── services/
 │       ├── po-email-api.service.ts      GET /inbound-outbound/po-emails, GET .../{compType}/{orderNumb}/document (PDF),
-│       │                                .../booking (GET, POST), .../booking/availability, .../booking/cancel
+│       │                                .../booking (GET, POST), .../booking/availability, .../booking/cancel,
+│       │                                send-config, texts/{compType} (GET, PUT), .../{compType}/{orderNumb}/send
 │       └── document-tab.service.ts      window.open + object URL for the PDF (faked in specs)
 ├── supplier/                            Public: no employee, no internal links
 │   ├── supplier.routes.ts
@@ -47,6 +50,7 @@ src/app/inbound-outbound/
     ├── libs/field-limits.ts             API length limits of the free-text fields, note counter
     ├── libs/po-email.util.ts            PO e-mail filter <-> URL query <-> API params, Thai labels (pure, tested)
     ├── libs/po-booking.util.ts          Arrival memo: default date, "no window" hint, POST body, status labels (pure, tested)
+    ├── libs/po-email-send.util.ts       PO e-mail: mode banner, why a send is off, POST body, refusal → panel, row after send (pure, tested)
     └── types/receiving.type.ts, supplier.type.ts, po-email.type.ts, po-booking.type.ts
 ```
 
@@ -150,7 +154,8 @@ maths in a component.
 ## Free-text fields
 
 - Every free-text input takes its `maxlength` from `FIELD_MAX` (`shared/libs/field-limits.ts`), which mirrors the
-  API limits; never a literal in a template. Notes show `n/500` from 450 characters (`noteCounter`).
+  API limits; never a literal in a template. Long fields show `n/max` from 50 characters below the limit (`lengthCounter`;
+  `noteCounter` for the 500-character notes).
 - Pasting several PO numbers (comma, whitespace, newline, slash) into an extra-PO field fills one row each
   (`orderPaste`), because `maxlength` would cut them into a wrong number. Numbers past 30 rows are named in the error.
 
@@ -176,8 +181,8 @@ maths in a component.
 
 Contract: `SUPPLIER-PO-EMAIL-PLAN.md` (workspace root), "Step 1 — the list"; `shared/types/po-email.type.ts` mirrors it.
 
-- **No send until the e-mail format is decided.** No selection, no send button. Step 3 (send + log) adds them.
-  The one row action is **ดูใบสั่งซื้อ** (view the PO document).
+- **Row actions:** **ส่งอีเมล** (send panel), **จองคิว** (arrival memo), **ดูใบสั่งซื้อ** (PO document). No selection, no bulk
+  send: one PO, one mail. The send and booking panels share one slot under the rows (`rowPanel`, a `{ kind, key }` union).
 - **PO document** = `PoEmailApiService.getDocument(compType, orderNumb)` → `GET
   ${environment.oi}/inbound-outbound/po-emails/{compType}/{orderNumb}/document` (segments encoded,
   `responseType: 'blob'`, no auth header, `HttpClient` directly because `ApiService` has no `responseType`).
@@ -191,7 +196,7 @@ Contract: `SUPPLIER-PO-EMAIL-PLAN.md` (workspace root), "Step 1 — the list"; `
   - In-flight rows live in `openingDocuments` (a set of `compType:orderNumb`), not in the view union: that row's
     button is disabled with a spinner, other rows stay clickable.
   - The PDF is rendered from **live** PO data; no copy of what the legacy app e-mailed is kept. Rows with
-    `wasEmailed(row)` (HU `emailSent === true`; DN is never flagged, it has no sent flag) show a muted hint
+    `wasEmailed(row)` (HU `emailSent === true`, or any `lastSend`, DN included) show a muted hint
     "สร้างจากข้อมูลปัจจุบัน อาจต่างจากฉบับที่ส่งไปแล้ว".
 - **Filters live in the URL query**, next to `emplCode`. The page reads them with `filterFromQuery` (a missing or
   invalid value falls back to the default: both companies, 30 days ending today, `unsent`) and writes them with
@@ -201,7 +206,29 @@ Contract: `SUPPLIER-PO-EMAIL-PLAN.md` (workspace root), "Step 1 — the list"; `
 - **The API decides what is listed and in what order** (open POs only, `orderDate` desc). Do not filter or sort here.
 - **Every recipient is shown, and a bad token is flagged** (`badRecipients`). A PO whose approval is not `ready` is
   marked, never hidden.
-- **DN has no sent flag** (`emailSent` null, label "ไม่ได้บันทึก (DN)"): `state=sent` returns no DN rows by design.
+- **Sent state:** a send from this page (`lastSend`, from `inbound_po_email_log`) decides first, DN included, and a
+  test-server send reads "ส่งทดสอบแล้ว". Else HU's legacy `emailSent`; DN's legacy sends are recorded nowhere ("ไม่ได้บันทึก (DN)").
+  `lastSend` is optional: an API older than other-income-api #54 does not send it.
+
+## Rules for the PO e-mail (send panel and standing text)
+
+Contract: other-income-api `InboundOutbound/docs/receiving-slot-api.md`, "Sending a PO e-mail".
+
+- **The server decides where mail goes.** `GET send-config` is read once on open: `off` turns every send button off (banner),
+  `redirect` shows a warning banner with the test inbox and test suppliers, `live` shows nothing. A failed read keeps the
+  buttons on with a notice: the server still refuses. Never decide recipients here; the panel only shows them.
+- **A send button is off** only for what the server would refuse anyway (`sendBlockedReason`): server off, approval not
+  `ready`, not a test supplier on the test server, no valid address when live. The reason shows under the button, except
+  "server off", which is the banner's.
+- **One state signal** `TPoSendPanel` (form | sending | sent | stuck); the note and the tester address are signals beside it,
+  so a refusal leaves them filled. `PO_EMAIL_JUST_SENT` offers **ยืนยันส่งซ้ำ**, which posts `resend: true`; the first press
+  never does. `PO_EMAIL_NOT_RECORDED` (the mail went out, the log did not) is `stuck`: no send button again in that panel.
+- **After a send the row is patched**, not reloaded (`rowAfterSend`: `lastSend`, count + 1, HU `emailSent` when the API
+  marked it), and the panel stays open on what was sent, the redirect note and the link expiry.
+- **Standing text** (`app-po-text-panel`): one company at a time, HU or DN; an answer for the other company is ignored. The
+  legacy default is shown under a fold and copied into the draft only on request, never saved by itself. Links in the
+  draft are warned about (the mail already carries the supplier's booking link). Save is off until the draft differs.
+- `sentBy` / `updatedBy` is `OtherIncomeEmplAuthService.employee().emplCode`; with no employee nothing is sent.
 
 ## Rules for the arrival memo (booking panel on the PO list)
 

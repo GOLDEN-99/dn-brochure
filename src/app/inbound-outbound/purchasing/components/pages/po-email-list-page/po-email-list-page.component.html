@@ -1,8 +1,23 @@
 <section class="m-3 po-emails">
   <h1 class="m-0">ส่งอีเมลใบสั่งซื้อ</h1>
-  <p class="text-muted small mb-3">
-    ใบสั่งซื้อ HU และ DN ที่ยังรอรับสินค้า — รายการสำหรับส่งอีเมลหาซัพพลายเออร์ (หน้านี้ดูอย่างเดียว ยังไม่มีปุ่มส่ง)
+  <p class="text-muted small mb-2">
+    ใบสั่งซื้อ HU และ DN ที่ยังรอรับสินค้า — ส่งอีเมลพร้อมไฟล์ใบสั่งซื้อและลิงก์จองคิวให้ผู้จำหน่าย
   </p>
+
+  @if (modeNotice(); as n) {
+    <div class="alert py-2 small" [class.alert-warning]="n.tone === 'warning'" [class.alert-secondary]="n.tone === 'secondary'"
+      role="status" data-test="send-mode">{{ n.text }}</div>
+  } @else if (sendConfig().kind === 'failed') {
+    <div class="alert alert-secondary py-2 small" role="status" data-test="send-mode">{{ configFailedText }}</div>
+  }
+
+  @if (textPanelOpen()) {
+    <app-po-text-panel [initialCompType]="filter().compType || 'HU'" (closed)="textPanelOpen.set(false)" />
+  } @else {
+    <button type="button" class="btn btn-sm btn-outline-secondary mb-3" data-test="open-text" (click)="textPanelOpen.set(true)">
+      <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>ข้อความประจำในอีเมล
+    </button>
+  }
 
   <div class="d-flex flex-wrap gap-2 mb-3">
     <select class="form-select" style="max-width: 120px" name="compType" aria-label="บริษัท"
@@ -79,13 +94,30 @@
                 {{ approvalLabel[row.approval] }}
               }
             </td>
-            <td>{{ sentLabel(row.emailSent) }}</td>
+            <td data-cell="send">
+              <div data-test="sent-label">{{ sentLabel(row) }}</div>
+              @if (row.lastSend) {
+                <div class="small text-muted po-emails__hint" data-test="last-send">{{ lastSendLabel(row.lastSend) }}</div>
+              }
+              @let blocked = sendBlocked(row);
+              <button type="button" class="btn btn-sm btn-outline-primary text-nowrap mt-1" data-test="open-send"
+                [disabled]="!!blocked" [attr.title]="blocked"
+                [attr.aria-expanded]="isPanelOpen('send', row)"
+                [attr.aria-label]="'ส่งอีเมล ' + row.compType + ' ' + row.orderNumb"
+                (click)="togglePanel('send', row)">
+                <i class="bi bi-envelope me-1" aria-hidden="true"></i>{{ wasEmailed(row) ? 'ส่งอีกครั้ง' : 'ส่งอีเมล' }}
+              </button>
+              <!-- "server off" is the banner's; each row names only its own reason -->
+              @if (blocked && config()?.mode !== 'off') {
+                <div class="small text-muted po-emails__hint" data-test="send-blocked">{{ blocked }}</div>
+              }
+            </td>
             <td data-cell="booking">
               <button type="button" class="btn btn-sm text-nowrap" data-test="open-booking"
                 [class.btn-outline-success]="row.booked" [class.btn-outline-secondary]="!row.booked"
-                [attr.aria-expanded]="bookingKey() === poKeyOf(row)"
+                [attr.aria-expanded]="isPanelOpen('booking', row)"
                 [attr.aria-label]="(row.booked ? 'ดูการจอง ' : 'จองคิว ') + row.compType + ' ' + row.orderNumb"
-                (click)="toggleBooking(row)">
+                (click)="togglePanel('booking', row)">
                 @if (row.booked) {
                   <i class="bi bi-calendar-check me-1" aria-hidden="true"></i>ดูการจอง
                 } @else {
@@ -112,10 +144,18 @@
               }
             </td>
           </tr>
-          @if (bookingKey() === poKeyOf(row)) {
+          @if (isPanelOpen('booking', row)) {
             <tr data-row="booking-panel">
               <td colspan="11" class="p-0">
-                <app-po-booking-panel [po]="row" (bookedChange)="setBooked(row, $event)" (closed)="bookingKey.set(null)" />
+                <app-po-booking-panel [po]="row" (bookedChange)="setBooked(row, $event)" (closed)="closePanel()" />
+              </td>
+            </tr>
+          }
+          @if (isPanelOpen('send', row)) {
+            <tr data-row="send-panel">
+              <td colspan="11" class="p-0">
+                <app-po-send-panel [po]="row" [config]="config()"
+                  (sent)="markSent(row, $event)" (closed)="closePanel()" />
               </td>
             </tr>
           }

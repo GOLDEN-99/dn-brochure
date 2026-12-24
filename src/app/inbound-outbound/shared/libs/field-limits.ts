@@ -6,11 +6,21 @@ export const FIELD_MAX = {
   supplierName: 200,
   truckPlate: 30,
   cancelReason: 200,
+  /** PO e-mail: the sender's note for one mail. */
+  sendNote: 1000,
+  /** PO e-mail: the company's standing text. */
+  standingText: 2000,
+  /** PO e-mail: a tester's own address on the test server. */
+  testTo: 254,
 } as const
 
-const NOTE_COUNTER_WITHIN = 50
+const COUNTER_WITHIN = 50
 
-/** "450/500" once a note is within 50 characters of its limit, else ''. */
+/** "450/500" once a value is within 50 characters of `max`, else ''. */
+export function lengthCounter(value: string, max: number): string {
+  return value.length >= max - COUNTER_WITHIN ? `${value.length}/${max}` : ''
+}
+
 export function noteCounter(note: string): string {
-  return note.length >= FIELD_MAX.note - NOTE_COUNTER_WITHIN ? `${note.length}/${FIELD_MAX.note}` : ''
+  return lengthCounter(note, FIELD_MAX.note)
 }
