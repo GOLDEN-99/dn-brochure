@@ -8,6 +8,7 @@ import {
   TCompType,
   TReceivingBoard,
   TReceivingConfig,
+  TReleaseTimeReq,
   TSupplierHit,
   TVisit,
   TWalkInCheckInReq,
@@ -41,8 +42,14 @@ export class ReceivingApiService {
     return this.api.post<TVisit>(`${this.url}/visits/${id}/assign-gate`, { gateId, force })
   }
 
-  finish(id: number): Observable<TVisit> {
-    return this.api.post<TVisit>(`${this.url}/visits/${id}/finish`, {})
+  /** Release a truck. Without `typed` the server stamps its own time. */
+  finish(id: number, typed?: TReleaseTimeReq): Observable<TVisit> {
+    return this.api.post<TVisit>(`${this.url}/visits/${id}/finish`, typed ?? {})
+  }
+
+  /** Correct the release time of a DONE truck. */
+  finishTime(id: number, req: TReleaseTimeReq): Observable<TVisit> {
+    return this.api.post<TVisit>(`${this.url}/visits/${id}/finish-time`, req)
   }
 
   /** `expectedStatus` is the status on screen; the API answers 409 VISIT_CHANGED when the truck has moved on. */
