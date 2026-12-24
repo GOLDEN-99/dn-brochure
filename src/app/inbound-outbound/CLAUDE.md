@@ -40,6 +40,7 @@ src/app/inbound-outbound/
 │   └── services/supplier-booking-api.service.ts
 └── shared/
     ├── libs/receiving.util.ts           Labels, size preview, gate split, error text (pure, tested)
+    ├── libs/open-days.util.ts          Date steps and the closed weekdays: is it closed, next open day, texts (pure, tested)
     ├── libs/release-time.util.ts        Typed release time: request string, client check, edited marker (pure, tested)
     ├── libs/print-list.util.ts          Board of any day -> printed rows (pure, tested)
     ├── libs/supplier-booking.util.ts    Page-state mapping, baht parsing, extra-PO cleaning and paste (tested)
@@ -135,6 +136,17 @@ to the status only when there is no code.
 - Both re-reads go through `load(notice)` → `enter(info, notice)` on the panel and the supplier page, the same path as
   opening it, so there is one place that builds a fresh form. Do not patch the view from booking info anywhere else.
 
+## Closed weekdays
+
+The warehouse does not receive on Sundays. `closedWeekdays` (0 = Sunday … 6 = Saturday) comes on the supplier and purchasing
+booking info; it is optional and means `[]` when an older API omits it. Both booking screens use `open-days.util.ts`; do no date
+maths in a component.
+
+- The default date is the first open day at or after the old default. One line under the date names the closed weekdays.
+- A native date input cannot disable weekdays, so the guard is on the chosen date: the message replaces the window choices
+  (the panel's "no window" too), no availability is read and submit is disabled.
+- A stale page can still be refused with 400 `CLOSED_DAY` (booking or availability read): show the server's text, keep the form.
+
 ## Free-text fields
 
 - Every free-text input takes its `maxlength` from `FIELD_MAX` (`shared/libs/field-limits.ts`), which mirrors the
@@ -210,8 +222,8 @@ every fallback day full or PO already booked; 400 closed PO or bad input), `canc
   (`recheckWindowChoice`); when it is full or cannot be checked, or a save is refused with `WINDOW_FULL` (code-less 409),
   the choice is `unset`: the reason shows above the windows and saving is blocked until staff pick again.
 - **"No window" is the first and default choice** (`ไม่ระบุช่วงเวลา (ระบบจองช่วงสุดท้ายของวัน)`). It posts `windowId: null`. If the date is
-  also the default (`bookableFrom + fallbackDaysAhead`, clamped to `bookableTo`) it posts `visitDate: null`, so the API applies its own
-  fallback day; otherwise the chosen date. The hint under the choice (`noWindowHint`, only while `auto`) names the day and says a full day moves on, using `fallbackTries`.
+  also the default (`bookableFrom + fallbackDaysAhead`, clamped to `bookableTo`, then the first open day) it posts `visitDate: null`, so the API applies its own
+  fallback day; otherwise the chosen date. The hint under the choice (`noWindowHint`, only while `auto`) names the day and says a full day moves on to the next open day, using `fallbackTries`.
 - **The success banner is for this screen's own save** (`saved` not null). A booking that was read, on open or after a
   refused cancel, shows none.
 - **Fallback is announced.** `fallbackUsed: true` shows "ระบบเลือกช่วงเวลาให้: <date> <window>" (the system chose, not staff).

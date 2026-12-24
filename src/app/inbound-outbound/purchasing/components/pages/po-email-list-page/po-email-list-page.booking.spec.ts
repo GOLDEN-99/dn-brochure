@@ -109,7 +109,7 @@ describe('PoEmailListPageComponent arrival memo', () => {
     // default date = bookableFrom + fallbackDaysAhead, hint says which day and that a full day moves on
     expect(q<HTMLInputElement>('[data-test="booking-date"]')!.value).toBe('2026-12-22')
     expect(text('[data-test="window-hint"]')).toContain('22/12/2569')
-    expect(text('[data-test="window-hint"]')).toContain('เลื่อนไปวันถัดไป')
+    expect(text('[data-test="window-hint"]')).toContain('เลื่อนไปวันเปิดรับถัดไป')
     // a full window is not selectable, a free one shows its units
     expect(q<HTMLButtonElement>('[data-test="window-1"]')!.disabled).toBeTrue()
     expect(text('[data-test="window-2"]')).toContain('ว่าง 6')
@@ -292,6 +292,68 @@ describe('PoEmailListPageComponent arrival memo', () => {
       expect(q<HTMLButtonElement>('[data-test="booking-submit"]')!.disabled).toBeFalse()
     })
   }
+
+  describe('closed weekdays', () => {
+    // 2026-12-26 is a Saturday, so the default (the day after) is Sunday the 27th.
+    const closed = info({ bookableFrom: '2026-12-26', closedWeekdays: [0] })
+    const DATE = '[data-test="booking-date"]'
+    const submit = () => q<HTMLButtonElement>('[data-test="booking-submit"]')!
+    const isAvailability = (r: { url: string }) => r.url === `${BOOKING}/availability`
+
+    it('starts on the first open day, names it in the hint and posts no date of its own', async () => {
+      await openList([row()])
+      await click('[data-test="open-booking"]')
+      await flush(http.expectOne(BOOKING), closed)
+      const read = http.expectOne(isAvailability)
+      expect(read.request.params.get('date')).toBe('2026-12-28')
+      await flush(read, availability)
+
+      expect(q<HTMLInputElement>(DATE)!.value).toBe('2026-12-28')
+      expect(text('[data-test="booking-closed-days"]')).toBe('คลังปิดรับสินค้าทุกวันอาทิตย์')
+      expect(text('[data-test="window-hint"]')).toContain('28/12/2569')
+      expect(text('[data-test="window-hint"]')).toContain('เลื่อนไปวันเปิดรับถัดไป')
+
+      await click('[data-test="booking-submit"]')
+      const post = http.expectOne(BOOKING)
+      expect(post.request.body.visitDate).toBeNull()
+      await flush(post, { booking: current({ visitDate: '2026-12-28' }), fallbackUsed: true })
+    })
+
+    it('on a picked Sunday says so, reads no availability and cannot be saved', async () => {
+      await openPanel([row()], closed)
+
+      await type(DATE, '2027-01-03')
+
+      expect(text('[data-test="booking-closed-day"]')).toBe('คลังไม่รับสินค้าวันอาทิตย์ กรุณาเลือกวันอื่น')
+      expect(q('[data-test="window-none"]')).toBeNull()
+      expect(q('[data-test="window-2"]')).toBeNull()
+      expect(submit().disabled).toBeTrue()
+      http.expectNone(isAvailability)
+    })
+
+    it('shows a CLOSED_DAY refusal of a stale panel and keeps the form', async () => {
+      await openPanel([row()], info())
+      await type('[data-test="booking-bills"]', '4')
+      await click('[data-test="booking-submit"]')
+      await flush(http.expectOne(BOOKING), { error: 'คลังไม่รับสินค้าวันอังคาร', code: 'CLOSED_DAY' },
+        { status: 400, statusText: 'Bad Request' })
+
+      expect(text('[data-test="booking-error"]')).toBe('คลังไม่รับสินค้าวันอังคาร')
+      expect(q<HTMLInputElement>('[data-test="booking-bills"]')!.value).toBe('4')
+      expect(submit().disabled).toBeFalse()
+    })
+
+    it('shows a CLOSED_DAY refusal of the availability read', async () => {
+      await openPanel([row()], info())
+
+      await type(DATE, '2026-12-23')
+      // `type` fires input and change; the panel reads on change only.
+      await flush(http.expectOne(isAvailability), { error: 'คลังไม่รับสินค้าวันพุธ', code: 'CLOSED_DAY' },
+        { status: 400, statusText: 'Bad Request' })
+
+      expect(text('[data-test="availability-error"]')).toBe('คลังไม่รับสินค้าวันพุธ')
+    })
+  })
 
   describe('window choice', () => {
     const availabilityReq = () => http.expectOne(r => r.url === `${BOOKING}/availability`)

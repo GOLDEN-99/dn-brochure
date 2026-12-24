@@ -31,6 +31,8 @@ export type TSupplierBookingInfo = {
   sizeLMinBills: number
   bookableFrom: string
   bookableTo: string
+  /** Weekdays the warehouse does not receive on, 0 = Sunday … 6 = Saturday. An older API omits it. */
+  closedWeekdays?: number[]
   windows: TSupplierWindow[]
   currentBooking: TSupplierCurrentBooking | null
 }

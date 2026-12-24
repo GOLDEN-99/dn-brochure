@@ -1,5 +1,4 @@
 import {
-  addDays,
   buildBookReq,
   cancelBlockedText,
   canCancel,
@@ -23,12 +22,6 @@ const window2 = { kind: 'window' as const, id: 2 }
 const form = (over = {}) => ({ date: '2026-12-22', window: { kind: 'auto' as const }, billCount: '1', extraRows: [], note: '', ...over })
 
 describe('po-booking.util', () => {
-  it('adds days across a month and a year end', () => {
-    expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
-    expect(addDays('2026-02-27', 2)).toBe('2026-03-01')
-    expect(addDays('2026-12-21', 0)).toBe('2026-12-21')
-  })
-
   it('defaults the date to bookableFrom + fallbackDaysAhead, inside the range', () => {
     expect(defaultVisitDate(info())).toBe('2026-12-22')
     expect(defaultVisitDate(info({ fallbackDaysAhead: 0 }))).toBe('2026-12-21')
@@ -37,7 +30,7 @@ describe('po-booking.util', () => {
 
   it('says which day and that a full day moves on, using fallbackTries', () => {
     expect(noWindowHint('2026-12-22', 3)).toContain('22/12/2569')
-    expect(noWindowHint('2026-12-22', 3)).toContain('เลื่อนไปวันถัดไป')
+    expect(noWindowHint('2026-12-22', 3)).toContain('เลื่อนไปวันเปิดรับถัดไป')
     expect(noWindowHint('2026-12-22', 3)).toContain('3 วัน')
     expect(noWindowHint('2026-12-22', 1)).not.toContain('เลื่อนไป')
   })
