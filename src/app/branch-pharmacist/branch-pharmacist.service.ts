@@ -31,6 +31,21 @@ export class BranchPharmacistService {
     )
   }
 
+  /** Personal licence (ภ.) of a pharmacist; the returned row replaces the cached one. */
+  setPharmacistLicence(pharmacistCode: string, licenceNo: string, emplCode: string): Observable<TPharmacistCandidate> {
+    return this.api.put<TPharmacistCandidate>(`${this.url}/pharmacist-licence`, { pharmacistCode, licenceNo, emplCode })
+      .pipe(tap(row => this.swapCandidate(row)))
+  }
+
+  clearPharmacistLicence(pharmacistCode: string, emplCode: string): Observable<TPharmacistCandidate> {
+    return this.api.post<TPharmacistCandidate>(`${this.url}/pharmacist-licence/clear`, { pharmacistCode, emplCode })
+      .pipe(tap(row => this.swapCandidate(row)))
+  }
+
+  private swapCandidate(row: TPharmacistCandidate) {
+    this.candidates = this.candidates?.map(c => c.emplCode === row.emplCode ? row : c) ?? null
+  }
+
   setLicence(branchCode: string, licenceNo: string, emplCode: string): Observable<TBranchPharmacist> {
     return this.api.put<TBranchPharmacist>(`${this.url}/licence`, { branchCode, licenceNo, emplCode })
   }
