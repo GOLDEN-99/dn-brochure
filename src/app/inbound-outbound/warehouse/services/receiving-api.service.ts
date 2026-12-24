@@ -8,6 +8,7 @@ import {
   TCompType,
   TReceivingBoard,
   TReceivingConfig,
+  TReleaseTimeReq,
   TSupplierHit,
   TVisit,
   TWalkInCheckInReq,
@@ -24,9 +25,10 @@ export class ReceivingApiService {
     return this.api.get<TReceivingConfig>(`${this.url}/config`, { params: { warehouseCode } })
   }
 
-  /** Today's board; the API decides what "today" is. */
-  getBoard(warehouseCode: string): Observable<TReceivingBoard> {
-    return this.api.get<TReceivingBoard>(`${this.url}/visits/board`, { params: { warehouseCode } })
+  /** The board of `date` (yyyy-MM-dd); without it today's, and the API decides what "today" is. */
+  getBoard(warehouseCode: string, date?: string): Observable<TReceivingBoard> {
+    const params: Record<string, string> = date ? { warehouseCode, date } : { warehouseCode }
+    return this.api.get<TReceivingBoard>(`${this.url}/visits/board`, { params })
   }
 
   checkInWalkIn(req: TWalkInCheckInReq): Observable<TVisit> {
@@ -41,8 +43,14 @@ export class ReceivingApiService {
     return this.api.post<TVisit>(`${this.url}/visits/${id}/assign-gate`, { gateId, force })
   }
 
-  finish(id: number): Observable<TVisit> {
-    return this.api.post<TVisit>(`${this.url}/visits/${id}/finish`, {})
+  /** Release a truck. Without `typed` the server stamps its own time. */
+  finish(id: number, typed?: TReleaseTimeReq): Observable<TVisit> {
+    return this.api.post<TVisit>(`${this.url}/visits/${id}/finish`, typed ?? {})
+  }
+
+  /** Correct the release time of a DONE truck. */
+  finishTime(id: number, req: TReleaseTimeReq): Observable<TVisit> {
+    return this.api.post<TVisit>(`${this.url}/visits/${id}/finish-time`, req)
   }
 
   /** `expectedStatus` is the status on screen; the API answers 409 VISIT_CHANGED when the truck has moved on. */

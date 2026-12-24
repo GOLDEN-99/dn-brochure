@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, inject, signal, viewChild } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { finalize, Observable } from 'rxjs';
 import { OtherIncomeEmplAuthService } from '../../../../../other-income/shared/services/other-income-empl-auth.service';
 import { ToastService } from '../../../../../service/toast/toast.service';
@@ -27,10 +28,13 @@ import {
   TReceivingBoard,
   TReceivingSettings,
   TReceivingWindow,
+  TReleaseEditor,
   TVisit,
   TWalkInDraft,
 } from '../../../../shared/types/receiving.type';
-import { orderRefLabel } from '../../../../shared/libs/supplier-booking.util';
+import { orderRefLabel, thaiDateLabel } from '../../../../shared/libs/supplier-booking.util';
+import { NO_EMPLOYEE_TEXT } from '../../../../shared/libs/po-booking.util';
+import { callDateOf, checkReleaseTime, clockLabel, editedMarker, localMinute } from '../../../../shared/libs/release-time.util';
 
 /** Only one warehouse receives goods today; the code is the one seeded by the API's migration. */
 export const WAREHOUSE_CODE = 'BMS'
@@ -46,7 +50,7 @@ export const REFRESH_MS = 30_000
  */
 @Component({
   selector: 'app-receiving-board-page',
-  imports: [DatePipe, WalkInCheckInFormComponent],
+  imports: [DatePipe, NgTemplateOutlet, RouterLink, WalkInCheckInFormComponent],
   templateUrl: './receiving-board-page.component.html',
   styleUrl: './receiving-board-page.component.scss',
 })
@@ -66,6 +70,9 @@ export class ReceivingBoardPageComponent {
   readonly gateTypeOf = gateTypeOf
   readonly preferredGateTypeOf = preferredGateTypeOf
   readonly isSuggestedGate = isSuggestedGate
+  readonly editedMarker = editedMarker
+  readonly thaiDateLabel = thaiDateLabel
+  readonly callDateOf = callDateOf
 
   readonly employee = this.auth.employee
 
@@ -95,6 +102,11 @@ export class ReceivingBoardPageComponent {
   readonly armed = signal<string | null>(null)
 
   readonly showDone = signal(false)
+
+  /** Trucks of earlier days that were never released. */
+  readonly leftOpen = computed(() => this.board()?.leftOpen ?? [])
+
+  readonly releaseEditor = signal<TReleaseEditor>({ kind: 'closed' })
 
   constructor() {
     this.api.getConfig(WAREHOUSE_CODE).subscribe({
@@ -177,6 +189,59 @@ export class ReceivingBoardPageComponent {
 
   finish(visit: TVisit) {
     this.run(this.api.finish(visit.id), updated => `ปล่อยรถแล้ว — ${updated.supplierName}`)
+  }
+
+  // ── typed release time ──
+
+  openRelease(visit: TVisit) {
+    this.releaseEditor.set({ kind: 'release', visitId: visit.id, time: localMinute(new Date()).slice(11), problem: null })
+  }
+
+  /** No default time: the truck left on an earlier day, so staff must say when. */
+  openEarlierRelease(visit: TVisit) {
+    this.releaseEditor.set({ kind: 'releaseEarlier', visitId: visit.id, date: visit.visitDate.slice(0, 10), time: '', problem: null })
+  }
+
+  openCorrection(visit: TVisit) {
+    this.releaseEditor.set({ kind: 'correct', visitId: visit.id, time: clockLabel(visit.finishedAt), problem: null })
+  }
+
+  setReleaseTime(time: string) {
+    this.releaseEditor.update(e => e.kind === 'closed' ? e : { ...e, time, problem: null })
+  }
+
+  setReleaseDate(date: string) {
+    this.releaseEditor.update(e => e.kind === 'releaseEarlier' ? { ...e, date, problem: null } : e)
+  }
+
+  today(): string {
+    return localMinute(new Date()).slice(0, 10)
+  }
+
+  closeReleaseEditor() {
+    this.releaseEditor.set({ kind: 'closed' })
+  }
+
+  /** The editor stays open on a refusal so the time can be fixed; it closes once the server accepts. */
+  confirmReleaseTime(visit: TVisit) {
+    const editor = this.releaseEditor()
+    if (editor.kind === 'closed' || editor.visitId !== visit.id) return
+    const date = editor.kind === 'releaseEarlier' ? editor.date : undefined
+    const check = checkReleaseTime(visit, editor.time, localMinute(new Date()), date)
+    const by = this.emplCode()
+    if (!check.ok || !by) {
+      this.releaseEditor.set({ ...editor, problem: check.ok ? NO_EMPLOYEE_TEXT : check.message })
+      return
+    }
+    const req = { finishedAt: check.finishedAt, by }
+    const release = editor.kind !== 'correct'
+    this.run(
+      release ? this.api.finish(visit.id, req) : this.api.finishTime(visit.id, req),
+      updated => {
+        this.closeReleaseEditor()
+        return `${release ? 'ปล่อยรถแล้ว' : 'แก้เวลาออกแล้ว'} — ${updated.supplierName}`
+      },
+    )
   }
 
   // ── cancel ──

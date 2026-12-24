@@ -88,6 +88,9 @@ export type TVisit = {
   orders: TVisitOrder[]
   /** Staff code that booked it, or the API's marker for a supplier booking. Older API builds omit it. */
   createdBy?: string | null
+  /** Staff code and time of the last typed or corrected release time; null for a one-press release. */
+  finishEditedBy?: string | null
+  finishEditedAt?: string | null
 }
 
 export type TGateBoard = {
@@ -117,6 +120,8 @@ export type TReceivingBoard = {
   expected: TVisit[]
   done: TVisit[]
   cancelled: TVisit[]
+  /** Trucks of earlier days still unloading, oldest first; in no other list or count. Older API builds omit it. */
+  leftOpen?: TVisit[]
 }
 
 // ── requests ──
@@ -144,6 +149,22 @@ export type TBookedCheckInReq = {
   truckPlate: string | null
   checkedInBy: string | null
 }
+
+/** A release time typed by staff, on `finish` (truck still unloading) or `finish-time` (truck DONE). */
+export type TReleaseTimeReq = {
+  /** Local wall clock, `yyyy-MM-ddTHH:mm`. */
+  finishedAt: string
+  by: string
+}
+
+/**
+ * The one inline release-time editor of the board: `release` an unloading truck, `releaseEarlier` one left over
+ * from an earlier day (the date is typed too), or `correct` a finished one.
+ */
+export type TReleaseEditor =
+  | { kind: 'closed' }
+  | { kind: 'release' | 'correct', visitId: number, time: string, problem: string | null }
+  | { kind: 'releaseEarlier', visitId: number, date: string, time: string, problem: string | null }
 
 export type TSupplierHit = {
   compCode: string

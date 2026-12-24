@@ -13,6 +13,9 @@
       @if (board(); as b) {
         <span class="small text-muted">อัปเดต {{ b.serverNow | date: 'HH:mm' }}</span>
       }
+      <a class="btn btn-sm btn-outline-primary" routerLink="../print" queryParamsHandling="preserve" data-testid="print-link">
+        <i class="bi bi-printer me-1"></i> พิมพ์รายการคิว
+      </a>
       <button type="button" class="btn btn-sm btn-outline-secondary" (click)="load()" [disabled]="loading()">
         <i class="bi bi-arrow-repeat me-1"></i> รีเฟรช
       </button>
@@ -37,6 +40,37 @@
         <i class="bi bi-exclamation-triangle me-1"></i>
         มีรถในคลัง {{ b.summary.waiting + b.summary.unloading }} คัน — ตั้งแต่ {{ settings()?.busyTruckThreshold }} คันขึ้นไปเวลารอจะเริ่มยาว
       </div>
+    }
+
+    @if (leftOpen().length > 0) {
+      <section class="card border-danger mb-3" aria-labelledby="left-open-title" data-testid="left-open">
+        <div class="card-header text-bg-danger fw-semibold">
+          <i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>
+          <span id="left-open-title">รถค้างจากวันก่อน ยังไม่ได้ปล่อย ({{ leftOpen().length }})</span>
+        </div>
+        <ul class="list-group list-group-flush">
+          @for (v of leftOpen(); track v.id) {
+            <li class="list-group-item" data-testid="left-open-truck">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="text-break">
+                  <span class="fw-semibold me-2">{{ thaiDateLabel(v.visitDate) }}</span>
+                  <span class="fw-semibold me-2">{{ v.supplierName }}</span>
+                  <span class="small text-muted">
+                    ประตู {{ v.gateName }} · เรียกเข้า {{ v.calledAt | date: 'HH:mm' }}
+                    @for (o of v.orders; track refLabel(o)) { · {{ refLabel(o) }} }
+                  </span>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-danger text-nowrap" [disabled]="busy()" [attr.aria-label]="'ระบุเวลาออกของ ' + v.supplierName" (click)="openEarlierRelease(v)">ระบุเวลาออก</button>
+              </div>
+              @if (releaseEditor(); as e) {
+                @if (e.kind === 'releaseEarlier' && e.visitId === v.id) {
+                  <ng-container *ngTemplateOutlet="releaseForm; context: { $implicit: v, editor: e }" />
+                }
+              }
+            </li>
+          }
+        </ul>
+      </section>
     }
 
     <div class="btn-group btn-group-sm mb-3" role="group" aria-label="มุมมอง" data-testid="receiving-view-toggle">
@@ -268,8 +302,16 @@
                               คิว {{ v.queueNo }} · {{ v.sizeClass }} · {{ v.billCount }} บิล · เข้า {{ v.calledAt | date: 'HH:mm' }} · {{ minutesLabel(v.unloadMinutes) }}
                             </div>
                           </div>
-                          <button type="button" class="btn btn-sm btn-outline-success text-nowrap" [disabled]="busy()" (click)="finish(v)">ปล่อยรถ</button>
+                          <div class="d-flex flex-column align-items-end">
+                            <button type="button" class="btn btn-sm btn-outline-success text-nowrap" [disabled]="busy()" (click)="finish(v)">ปล่อยรถ</button>
+                            <button type="button" class="btn btn-sm btn-link text-secondary text-nowrap px-0" [disabled]="busy()" (click)="openRelease(v)">ระบุเวลาออก</button>
+                          </div>
                         </div>
+                        @if (releaseEditor(); as e) {
+                          @if (e.kind === 'release' && e.visitId === v.id) {
+                            <ng-container *ngTemplateOutlet="releaseForm; context: { $implicit: v, editor: e }" />
+                          }
+                        }
                       } @empty {
                         <span class="badge text-bg-success">ว่าง</span>
                       }
@@ -314,8 +356,21 @@
                     <td>{{ v.arrivedAt | date: 'HH:mm' }}</td>
                     <td>{{ minutesLabel(v.waitMinutes) }}</td>
                     <td>{{ minutesLabel(v.unloadMinutes) }}</td>
-                    <td><span class="badge text-bg-light border">เสร็จ {{ v.finishedAt | date: 'HH:mm' }}</span></td>
+                    <td>
+                      <span class="badge text-bg-light border">เสร็จ {{ v.finishedAt | date: 'HH:mm' }}</span>
+                      <button type="button" class="btn btn-sm btn-link text-secondary text-nowrap py-0" [disabled]="busy()" (click)="openCorrection(v)">แก้เวลาออก</button>
+                      @if (editedMarker(v); as marker) {
+                        <div class="small text-muted">{{ marker }}</div>
+                      }
+                    </td>
                   </tr>
+                  @if (releaseEditor(); as e) {
+                    @if (e.kind === 'correct' && e.visitId === v.id) {
+                      <tr>
+                        <td colspan="8"><ng-container *ngTemplateOutlet="releaseForm; context: { $implicit: v, editor: e }" /></td>
+                      </tr>
+                    }
+                  }
                 }
                 @for (v of b.cancelled; track v.id) {
                   <tr class="text-muted">
@@ -339,3 +394,44 @@
     <div class="text-muted">กำลังโหลด…</div>
   }
 </section>
+
+<ng-template #releaseForm let-v let-editor="editor">
+  <div class="mt-2" data-testid="release-editor">
+    <div [class]="editor.kind === 'releaseEarlier' ? 'd-flex flex-wrap align-items-center gap-2' : 'input-group input-group-sm receiving-board__release'">
+      @if (editor.kind === 'releaseEarlier') {
+        <span class="small">ออกเมื่อ</span>
+        <input
+          type="date"
+          class="form-control form-control-sm w-auto"
+          [class.is-invalid]="editor.problem"
+          [attr.aria-label]="'วันที่ออกของ ' + v.supplierName"
+          [min]="callDateOf(v)"
+          [max]="today()"
+          [value]="editor.date"
+          (input)="setReleaseDate($any($event.target).value)"
+          (keydown.enter)="confirmReleaseTime(v)"
+          (keydown.escape)="closeReleaseEditor()"
+        />
+      } @else {
+        <span class="input-group-text">เวลาออก</span>
+      }
+      <input
+        type="time"
+        class="form-control"
+        [class.form-control-sm]="editor.kind === 'releaseEarlier'"
+        [class.w-auto]="editor.kind === 'releaseEarlier'"
+        [class.is-invalid]="editor.problem"
+        [attr.aria-label]="'เวลาออกของ ' + v.supplierName"
+        [value]="editor.time"
+        (input)="setReleaseTime($any($event.target).value)"
+        (keydown.enter)="confirmReleaseTime(v)"
+        (keydown.escape)="closeReleaseEditor()"
+      />
+      <button type="button" class="btn btn-success" [class.btn-sm]="editor.kind === 'releaseEarlier'" [disabled]="busy()" (click)="confirmReleaseTime(v)">ยืนยัน</button>
+      <button type="button" class="btn btn-outline-secondary" [class.btn-sm]="editor.kind === 'releaseEarlier'" (click)="closeReleaseEditor()">ปิด</button>
+    </div>
+    @if (editor.problem) {
+      <div class="small text-danger mt-1" role="alert">{{ editor.problem }}</div>
+    }
+  </div>
+</ng-template>

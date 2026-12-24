@@ -10,7 +10,7 @@ The rule, the survey numbers behind it and what is still undecided live with the
 
 ## What exists
 
-Three roles: **purchasing** `/inbound-outbound/purchasing/po-emails` (employee gate), **warehouse** `/inbound-outbound/warehouse/board` (employee gate) and **supplier**
+Three roles: **purchasing** `/inbound-outbound/purchasing/po-emails` (employee gate), **warehouse** `/inbound-outbound/warehouse/board` and `/inbound-outbound/warehouse/print` (employee gate) and **supplier**
 `/inbound-outbound/supplier` + `/inbound-outbound/supplier/booking?t=<token>` (public, no gate).
 
 ```
@@ -20,7 +20,9 @@ src/app/inbound-outbound/
 │   ├── warehouse.routes.ts
 │   ├── components/
 │   │   ├── forms/walk-in-check-in-form/   Truck without a booking
-│   │   └── pages/receiving-board-page/    Check-in, queue, gates — the gate-house screen
+│   │   └── pages/
+│   │       ├── receiving-board-page/      Check-in, queue, gates — the gate-house screen
+│   │       └── receiving-print-page/      One day's queue on paper (`?date=`, default tomorrow)
 │   └── services/receiving-api.service.ts
 ├── purchasing/                          Employee gate: list of open POs to e-mail to suppliers (no send yet)
 │   ├── purchasing.routes.ts             PURCHASING_ROUTES: `purchasing/po-emails`
@@ -38,6 +40,8 @@ src/app/inbound-outbound/
 │   └── services/supplier-booking-api.service.ts
 └── shared/
     ├── libs/receiving.util.ts           Labels, size preview, gate split, error text (pure, tested)
+    ├── libs/release-time.util.ts        Typed release time: request string, client check, edited marker (pure, tested)
+    ├── libs/print-list.util.ts          Board of any day -> printed rows (pure, tested)
     ├── libs/supplier-booking.util.ts    Page-state mapping, baht parsing, extra-PO cleaning and paste (tested)
     ├── libs/field-limits.ts             API length limits of the free-text fields, note counter
     ├── libs/po-email.util.ts            PO e-mail filter <-> URL query <-> API params, Thai labels (pure, tested)
@@ -77,6 +81,44 @@ router backtracks into the gated route for `warehouse/...`).
   warehouse. The size cut points come from `GET /config`, never hardcode them.
 - The supplier name is free text on purpose: a distributor truck (Zuellig, DKSH, DKLL) carries many
   vendor codes, and one truck can carry DN and HU bills together.
+
+## Typed release time
+
+Staff forget to press release, so the time can be typed. Contract (API written in parallel):
+`POST visits/{id}/finish` takes `{ finishedAt, by }` for a truck still unloading, `POST visits/{id}/finish-time`
+the same body for a DONE truck; visits carry `finishEditedBy` / `finishEditedAt`.
+
+- **The one-press "ปล่อยรถ" sends no typed time** (`{}`); the server stamps it.
+- **`finishedAt` is `yyyy-MM-ddTHH:mm` local wall clock, no offset.** For today's board the date is the visit's date; staff type the time of day only.
+  Compare these as strings; do not put them through `Date`.
+- **One editor state** (`TReleaseEditor`: closed | release | releaseEarlier | correct) for the whole board, inline, no modal. It stays open on a
+  server refusal and closes when the write is accepted.
+- The client refuses a time before the gate call or after now (`checkReleaseTime`); the server has the last word.
+- A visit with `finishEditedBy` shows `editedMarker` beside its release time, on the done list and the printed sheet.
+- An API without these fields ignores the body of `finish` and stamps its own time, and has no `finish-time`: deploy the API first.
+
+## Trucks left from earlier days
+
+`board.leftOpen` (optional; missing = `[]`) holds visits of earlier days still UNLOADING, oldest first. They are in no other
+list and no count. When not empty, a red section above the queue (both views) lists them.
+
+- **No one-press release there**: it would store today's time for a truck that left on an earlier day.
+- "ระบุเวลาออก" opens the same editor as `releaseEarlier`: date (default the visit's date, min the day of the call, max today) and
+  time (empty, so staff must type it). It posts to the same `finish`.
+- `checkReleaseTime(visit, time, now, date)` covers both cases; a refusal names the call's dd/MM when it was on an earlier day.
+- The printed queue and the timeline do not include them.
+
+## The printed queue
+
+`warehouse/print?date=yyyy-MM-dd` (default tomorrow by the device clock) reads the same board endpoint with `date`.
+
+- **One layout for any day** (`buildPrintRows`): booked trucks by window, then walk-ins by queue number, cancelled last under their
+  own heading (not counted). Unknown queue number, phone, arrival, gate and release are empty cells to write in: the sheet is
+  the fallback when the screen is down.
+- Columns: คิว, ช่วงเวลา, ผู้ส่งสินค้า / ใบสั่งซื้อ / หมายเหตุ, บิล / ขนาด / ประตูแนะนำ, จองโดย, เบอร์โทร (`driverPhone`), มาถึง, ประตู, ออก, สถานะ.
+- "พิมพ์เมื่อ" is stamped on `beforeprint` (button and Ctrl+P); "ข้อมูล ณ" is the board's `serverNow`, so a reprint of a page left
+  open shows its data is old. The page does not refresh itself.
+- The sheet header sits in `thead` so it repeats on every page. Screen-only controls use `d-print-none`; `@page` is A4 landscape.
 
 ## Refusals from the API
 
