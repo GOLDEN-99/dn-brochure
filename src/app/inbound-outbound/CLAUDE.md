@@ -89,13 +89,24 @@ Staff forget to press release, so the time can be typed. Contract (API written i
 the same body for a DONE truck; visits carry `finishEditedBy` / `finishEditedAt`.
 
 - **The one-press "ปล่อยรถ" sends no typed time** (`{}`); the server stamps it.
-- **`finishedAt` is `yyyy-MM-ddTHH:mm` local wall clock, no offset.** The date is the visit's date; staff type the time of day only.
+- **`finishedAt` is `yyyy-MM-ddTHH:mm` local wall clock, no offset.** For today's board the date is the visit's date; staff type the time of day only.
   Compare these as strings; do not put them through `Date`.
-- **One editor state** (`TReleaseEditor`: closed | release | correct) for the whole board, inline, no modal. It stays open on a
+- **One editor state** (`TReleaseEditor`: closed | release | releaseEarlier | correct) for the whole board, inline, no modal. It stays open on a
   server refusal and closes when the write is accepted.
 - The client refuses a time before the gate call or after now (`checkReleaseTime`); the server has the last word.
 - A visit with `finishEditedBy` shows `editedMarker` beside its release time, on the done list and the printed sheet.
 - An API without these fields ignores the body of `finish` and stamps its own time, and has no `finish-time`: deploy the API first.
+
+## Trucks left from earlier days
+
+`board.leftOpen` (optional; missing = `[]`) holds visits of earlier days still UNLOADING, oldest first. They are in no other
+list and no count. When not empty, a red section above the queue (both views) lists them.
+
+- **No one-press release there**: it would store today's time for a truck that left on an earlier day.
+- "ระบุเวลาออก" opens the same editor as `releaseEarlier`: date (default the visit's date, min the day of the call, max today) and
+  time (empty, so staff must type it). It posts to the same `finish`.
+- `checkReleaseTime(visit, time, now, date)` covers both cases; a refusal names the call's dd/MM when it was on an earlier day.
+- The printed queue and the timeline do not include them.
 
 ## The printed queue
 

@@ -499,6 +499,120 @@ describe('ReceivingBoardPageComponent', () => {
     })
   })
 
+  describe('trucks left from earlier days', () => {
+    const left = (over: Partial<TVisit> = {}) => visit(21, {
+      status: 'UNLOADING', visitDate: '2026-11-23T00:00:00', supplierName: 'DKSH', gateId: 8, gateName: '8',
+      calledAt: '2026-11-23T15:20:00', orders: [{ compType: 'HU', orderNumb: 'PO1' }, { compType: 'DN', orderNumb: 'D7' }],
+      ...over,
+    })
+    const root = () => fixture.nativeElement as HTMLElement
+    const section = () => root().querySelector('[data-testid="left-open"]')
+    const rows = () => Array.from(root().querySelectorAll('[data-testid="left-open-truck"]'))
+    const press = (label: string) => {
+      Array.from(section()!.querySelectorAll('button')).find(b => b.textContent!.trim() === label)!.click()
+      fixture.detectChanges()
+    }
+    const field = (type: 'date' | 'time') => section()!.querySelector<HTMLInputElement>(`input[type="${type}"]`)!
+    const type = (kind: 'date' | 'time', value: string) => {
+      field(kind).value = value
+      field(kind).dispatchEvent(new Event('input'))
+      fixture.detectChanges()
+    }
+
+    beforeEach(() => jasmine.clock().install().mockDate(new Date(2026, 10, 25, 12, 30)))
+    afterEach(() => jasmine.clock().uninstall())
+
+    for (const [name, leftOpen] of [['missing', undefined], ['empty', [] as TVisit[]]] as const) {
+      it(`shows no section when the list is ${name}`, async () => {
+        await create(board({ leftOpen }))
+
+        expect(section()).toBeNull()
+        expect(text()).not.toContain('รถค้างจากวันก่อน')
+      })
+    }
+
+    it('lists each truck above the queue with its date, gate, POs and call time, in the order sent', async () => {
+      await create(board({ leftOpen: [left(), left({ id: 22, supplierName: 'Zuellig', visitDate: '2026-11-24' })] }))
+
+      expect(section()!.textContent).toContain('รถค้างจากวันก่อน ยังไม่ได้ปล่อย (2)')
+      const first = rows()[0].textContent!.replace(/\s+/g, ' ')
+      for (const part of ['23/11/2569', 'DKSH', 'ประตู 8', 'เรียกเข้า 15:20', 'HU PO1', 'DN D7']) expect(first).toContain(part)
+      expect(rows()[1].textContent).toContain('Zuellig')
+      expect(text().indexOf('รถค้างจากวันก่อน')).toBeLessThan(text().indexOf('คิวรอเรียก'))
+    })
+
+    it('offers only the typed release, never the one-press one', async () => {
+      await create(board({ leftOpen: [left()] }))
+
+      const buttons = Array.from(section()!.querySelectorAll('button'))
+      expect(buttons.map(b => b.textContent!.trim())).toEqual(['ระบุเวลาออก'])
+      expect(buttons[0].getAttribute('aria-label')).toBe('ระบุเวลาออกของ DKSH')
+    })
+
+    it('opens with the visit date, an empty time and the range from the call to today', async () => {
+      await create(board({ leftOpen: [left()] }))
+
+      press('ระบุเวลาออก')
+
+      expect(field('date').value).toBe('2026-11-23')
+      expect(field('date').min).toBe('2026-11-23')
+      expect(field('date').max).toBe('2026-11-25')
+      expect(field('date').getAttribute('aria-label')).toBe('วันที่ออกของ DKSH')
+      expect(field('time').value).toBe('')
+      expect(field('time').getAttribute('aria-label')).toBe('เวลาออกของ DKSH')
+    })
+
+    it('sends the typed date and time to finish, then drops the truck', async () => {
+      await create(board({ leftOpen: [left()] }))
+      api.finish.and.returnValue(of(left({ status: 'DONE' })))
+      api.getBoard.and.returnValue(of(board({ leftOpen: [] })))
+      press('ระบุเวลาออก')
+
+      type('date', '2026-11-24')
+      type('time', '08:15')
+      press('ยืนยัน')
+
+      expect(api.finish).toHaveBeenCalledOnceWith(21, { finishedAt: '2026-11-24T08:15', by: '4065' })
+      expect(api.finishTime).not.toHaveBeenCalled()
+      expect(toast.success).toHaveBeenCalledOnceWith('ปล่อยรถแล้ว — DKSH')
+      expect(section()).toBeNull()
+    })
+
+    for (const [when, date, time, message] of [
+      ['before the gate call', '2026-11-23', '15:19', '(23/11 15:20 น.)'],
+      ['after now', '2026-11-25', '12:31', 'ไม่เกินเวลาปัจจุบัน'],
+      ['with no time', '2026-11-23', '', 'กรุณาระบุเวลาออก'],
+    ]) {
+      it(`refuses a release ${when} without calling the API`, async () => {
+        await create(board({ leftOpen: [left()] }))
+        press('ระบุเวลาออก')
+
+        type('date', date)
+        type('time', time)
+        press('ยืนยัน')
+
+        expect(section()!.querySelector('[role="alert"]')!.textContent).toContain(message)
+        expect(api.finish).not.toHaveBeenCalled()
+      })
+    }
+
+    it('shows the server refusal and keeps what was typed', async () => {
+      await create(board({ leftOpen: [left()] }))
+      const refusal = 'เวลาออกต้องอยู่ระหว่าง 23/11 15:20 ถึง 25/11 12:30'
+      api.finish.and.returnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { error: refusal } })))
+      press('ระบุเวลาออก')
+
+      type('date', '2026-11-24')
+      type('time', '09:00')
+      press('ยืนยัน')
+
+      expect(toast.danger).toHaveBeenCalledOnceWith(refusal)
+      expect(field('date').value).toBe('2026-11-24')
+      expect(field('time').value).toBe('09:00')
+      expect(rows().length).toBe(1)
+    })
+  })
+
   describe('gate types', () => {
     const typedBoard = () => board({
       queue: [visit(2, { sizeClass: 'L', preferredGateType: 'LARGE', queuePosition: 1 })],

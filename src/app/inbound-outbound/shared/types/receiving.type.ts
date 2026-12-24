@@ -120,6 +120,8 @@ export type TReceivingBoard = {
   expected: TVisit[]
   done: TVisit[]
   cancelled: TVisit[]
+  /** Trucks of earlier days still unloading, oldest first; in no other list or count. Older API builds omit it. */
+  leftOpen?: TVisit[]
 }
 
 // ── requests ──
@@ -155,10 +157,14 @@ export type TReleaseTimeReq = {
   by: string
 }
 
-/** The one inline release-time editor of the board: `release` an unloading truck, or `correct` a finished one. */
+/**
+ * The one inline release-time editor of the board: `release` an unloading truck, `releaseEarlier` one left over
+ * from an earlier day (the date is typed too), or `correct` a finished one.
+ */
 export type TReleaseEditor =
   | { kind: 'closed' }
   | { kind: 'release' | 'correct', visitId: number, time: string, problem: string | null }
+  | { kind: 'releaseEarlier', visitId: number, date: string, time: string, problem: string | null }
 
 export type TSupplierHit = {
   compCode: string

@@ -42,6 +42,37 @@
       </div>
     }
 
+    @if (leftOpen().length > 0) {
+      <section class="card border-danger mb-3" aria-labelledby="left-open-title" data-testid="left-open">
+        <div class="card-header text-bg-danger fw-semibold">
+          <i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>
+          <span id="left-open-title">รถค้างจากวันก่อน ยังไม่ได้ปล่อย ({{ leftOpen().length }})</span>
+        </div>
+        <ul class="list-group list-group-flush">
+          @for (v of leftOpen(); track v.id) {
+            <li class="list-group-item" data-testid="left-open-truck">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="text-break">
+                  <span class="fw-semibold me-2">{{ thaiDateLabel(v.visitDate) }}</span>
+                  <span class="fw-semibold me-2">{{ v.supplierName }}</span>
+                  <span class="small text-muted">
+                    ประตู {{ v.gateName }} · เรียกเข้า {{ v.calledAt | date: 'HH:mm' }}
+                    @for (o of v.orders; track refLabel(o)) { · {{ refLabel(o) }} }
+                  </span>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-danger text-nowrap" [disabled]="busy()" [attr.aria-label]="'ระบุเวลาออกของ ' + v.supplierName" (click)="openEarlierRelease(v)">ระบุเวลาออก</button>
+              </div>
+              @if (releaseEditor(); as e) {
+                @if (e.kind === 'releaseEarlier' && e.visitId === v.id) {
+                  <ng-container *ngTemplateOutlet="releaseForm; context: { $implicit: v, editor: e }" />
+                }
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
     <div class="btn-group btn-group-sm mb-3" role="group" aria-label="มุมมอง" data-testid="receiving-view-toggle">
       <button type="button" class="btn" [class]="view() === 'board' ? 'btn-primary' : 'btn-outline-primary'" [attr.aria-pressed]="view() === 'board'" data-testid="receiving-view-board" (click)="view.set('board')">
         <i class="bi bi-list-ul me-1"></i> คิวและประตู
@@ -366,11 +397,29 @@
 
 <ng-template #releaseForm let-v let-editor="editor">
   <div class="mt-2" data-testid="release-editor">
-    <div class="input-group input-group-sm receiving-board__release">
-      <span class="input-group-text">เวลาออก</span>
+    <div [class]="editor.kind === 'releaseEarlier' ? 'd-flex flex-wrap align-items-center gap-2' : 'input-group input-group-sm receiving-board__release'">
+      @if (editor.kind === 'releaseEarlier') {
+        <span class="small">ออกเมื่อ</span>
+        <input
+          type="date"
+          class="form-control form-control-sm w-auto"
+          [class.is-invalid]="editor.problem"
+          [attr.aria-label]="'วันที่ออกของ ' + v.supplierName"
+          [min]="callDateOf(v)"
+          [max]="today()"
+          [value]="editor.date"
+          (input)="setReleaseDate($any($event.target).value)"
+          (keydown.enter)="confirmReleaseTime(v)"
+          (keydown.escape)="closeReleaseEditor()"
+        />
+      } @else {
+        <span class="input-group-text">เวลาออก</span>
+      }
       <input
         type="time"
         class="form-control"
+        [class.form-control-sm]="editor.kind === 'releaseEarlier'"
+        [class.w-auto]="editor.kind === 'releaseEarlier'"
         [class.is-invalid]="editor.problem"
         [attr.aria-label]="'เวลาออกของ ' + v.supplierName"
         [value]="editor.time"
@@ -378,8 +427,8 @@
         (keydown.enter)="confirmReleaseTime(v)"
         (keydown.escape)="closeReleaseEditor()"
       />
-      <button type="button" class="btn btn-success" [disabled]="busy()" (click)="confirmReleaseTime(v)">ยืนยัน</button>
-      <button type="button" class="btn btn-outline-secondary" (click)="closeReleaseEditor()">ปิด</button>
+      <button type="button" class="btn btn-success" [class.btn-sm]="editor.kind === 'releaseEarlier'" [disabled]="busy()" (click)="confirmReleaseTime(v)">ยืนยัน</button>
+      <button type="button" class="btn btn-outline-secondary" [class.btn-sm]="editor.kind === 'releaseEarlier'" (click)="closeReleaseEditor()">ปิด</button>
     </div>
     @if (editor.problem) {
       <div class="small text-danger mt-1" role="alert">{{ editor.problem }}</div>
