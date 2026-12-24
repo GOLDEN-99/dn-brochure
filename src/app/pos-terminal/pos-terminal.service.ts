@@ -9,11 +9,13 @@ import {
   TPosTerminalFindingQuery,
   TPosTerminalListQuery,
   TPosTerminalPermission,
+  TPosTerminalRejected,
+  TPosTerminalRejectRequest,
 } from './pos-terminal.types';
 
 /**
  * other-income-api `/pos-terminal`. Confirm carries `emplCode` (the signed-in employee the page was
- * opened with) and returns the till's new CONFIRMED row.
+ * opened with) and returns the till's new CONFIRMED row; reject carries it too and closes the open row.
  */
 @Injectable({ providedIn: 'root' })
 export class PosTerminalService {
@@ -34,5 +36,9 @@ export class PosTerminalService {
 
   confirm(request: TPosTerminalConfirmRequest): Observable<TPosTerminal> {
     return this.api.post<TPosTerminal>(`${this.url}/confirm`, request)
+  }
+
+  reject(request: TPosTerminalRejectRequest): Observable<TPosTerminalRejected> {
+    return this.api.post<TPosTerminalRejected>(`${this.url}/reject`, request)
   }
 }
