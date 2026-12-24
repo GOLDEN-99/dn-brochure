@@ -53,7 +53,11 @@ describe('po-email.util', () => {
   it('has the Thai labels', () => {
     expect(PO_APPROVAL_LABEL).toEqual({ ready: 'พร้อมส่ง', waitCheck: 'รอตรวจสอบ', waitApprove: 'รออนุมัติ' })
     expect(PO_ORDER_STAT_LABEL).toEqual({ '1': 'เปิด/รอส่ง', '2': 'รับบางส่วน' })
-    expect([true, false, null].map(sentLabel)).toEqual(['ส่งแล้ว', 'ยังไม่ส่ง', 'ไม่ได้บันทึก (DN)'])
+    expect([true, false, null].map(emailSent => sentLabel({ emailSent }))).toEqual(['ส่งแล้ว', 'ยังไม่ส่ง', 'ไม่ได้บันทึก (DN)'])
+    // a send from this page wins, DN included; a test send says so
+    const last = { at: '2026-12-24T11:33:28', by: '2678', count: 1 }
+    expect(sentLabel({ emailSent: null, lastSend: { ...last, mode: 'live' } })).toBe('ส่งแล้ว')
+    expect(sentLabel({ emailSent: false, lastSend: { ...last, mode: 'redirect' } })).toBe('ส่งทดสอบแล้ว')
   })
 
   it('marks only non-ready approvals as waiting', () => {
@@ -63,5 +67,6 @@ describe('po-email.util', () => {
 
   it('treats only an HU PO with emailSent true as already e-mailed', () => {
     expect([true, false, null].map(emailSent => wasEmailed({ emailSent }))).toEqual([true, false, false])
+    expect(wasEmailed({ emailSent: null, lastSend: { at: '2026-12-24T11:33:28', by: '2678', mode: 'live', count: 1 } })).toBeTrue()
   })
 })

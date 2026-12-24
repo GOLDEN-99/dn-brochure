@@ -69,6 +69,7 @@ describe('PoEmailListPageComponent arrival memo', () => {
   const openList = async (rows: TPoEmailRow[]) => {
     harness = await RouterTestingHarness.create()
     await harness.navigateByUrl(PAGE, PoEmailListPageComponent)
+    http.expectOne(`${BASE}/send-config`).flush({ mode: 'off', redirectTo: [], allowedDomains: [], testSuppliers: null })
     http.expectOne(r => r.url === BASE).flush(rows)
     await settle()
   }

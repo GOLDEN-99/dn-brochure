@@ -30,10 +30,14 @@ export const PO_EMAIL_STATE_LABEL: Record<TPoEmailState, string> = {
 const PO_EMAIL_STATES = Object.keys(PO_EMAIL_STATE_LABEL) as TPoEmailState[]
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 
-/** true → ส่งแล้ว, false → ยังไม่ส่ง, null → DN (not tracked). */
-export function sentLabel(emailSent: boolean | null): string {
-  if (emailSent === null) return 'ไม่ได้บันทึก (DN)'
-  return emailSent ? 'ส่งแล้ว' : 'ยังไม่ส่ง'
+/**
+ * A send from this page decides first (DN too, the test server's sends marked as tests). Else HU's
+ * `emailSent`, which the legacy app sets; DN's legacy sends are not recorded anywhere.
+ */
+export function sentLabel(row: Pick<TPoEmailRow, 'emailSent' | 'lastSend'>): string {
+  if (row.lastSend) return row.lastSend.mode === 'redirect' ? 'ส่งทดสอบแล้ว' : 'ส่งแล้ว'
+  if (row.emailSent === null) return 'ไม่ได้บันทึก (DN)'
+  return row.emailSent ? 'ส่งแล้ว' : 'ยังไม่ส่ง'
 }
 
 /** A PO that purchasing must check or approve before it goes out. */
@@ -42,12 +46,11 @@ export function isWaitingApproval(row: Pick<TPoEmailRow, 'approval'>): boolean {
 }
 
 /**
- * The legacy app already e-mailed this PO (HU `emailSent`; DN does not track it, so never). The PO
- * document is rendered from live data and no copy of the sent one is kept, so the page warns that the
- * two may differ.
+ * The PO was already e-mailed (HU `emailSent`, or a send from this page). The PO document is rendered from
+ * live data, so the page warns that it may differ from the copy the supplier got.
  */
-export function wasEmailed(row: Pick<TPoEmailRow, 'emailSent'>): boolean {
-  return row.emailSent === true
+export function wasEmailed(row: Pick<TPoEmailRow, 'emailSent' | 'lastSend'>): boolean {
+  return row.emailSent === true || !!row.lastSend
 }
 
 const isoOf = (d: Date) =>
