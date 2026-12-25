@@ -8,6 +8,7 @@ import { ReceivingApiService } from '../../../services/receiving-api.service';
 import { WalkInCheckInFormComponent } from '../../forms/walk-in-check-in-form/walk-in-check-in-form.component';
 import {
   apiErrorMessage,
+  bookedByLabel,
   boardRefusalText,
   buildTimeline,
   busyGates,
@@ -25,6 +26,7 @@ import {
 import {
   TCancellableStatus,
   TGateBoard,
+  TLeftRow,
   TReceivingBoard,
   TReceivingSettings,
   TReceivingWindow,
@@ -32,6 +34,7 @@ import {
   TVisit,
   TWalkInDraft,
 } from '../../../../shared/types/receiving.type';
+import { buildLeftRows, groupLeftRows, LEFT_KIND } from '../../../../shared/libs/left-over.util';
 import { orderRefLabel, thaiDateLabel } from '../../../../shared/libs/supplier-booking.util';
 import { NO_EMPLOYEE_TEXT } from '../../../../shared/libs/po-booking.util';
 import { callDateOf, checkReleaseTime, clockLabel, editedMarker, localMinute } from '../../../../shared/libs/release-time.util';
@@ -73,6 +76,8 @@ export class ReceivingBoardPageComponent {
   readonly editedMarker = editedMarker
   readonly thaiDateLabel = thaiDateLabel
   readonly callDateOf = callDateOf
+  readonly bookedByLabel = bookedByLabel
+  readonly leftKind = LEFT_KIND
 
   readonly employee = this.auth.employee
 
@@ -103,8 +108,9 @@ export class ReceivingBoardPageComponent {
 
   readonly showDone = signal(false)
 
-  /** Trucks of earlier days that were never released. */
-  readonly leftOpen = computed(() => this.board()?.leftOpen ?? [])
+  /** Visits of earlier days that are still open: never released, never called, or never arrived. */
+  readonly leftRows = computed(() => buildLeftRows(this.board() ?? {}))
+  readonly leftGroups = computed(() => groupLeftRows(this.leftRows()))
 
   readonly releaseEditor = signal<TReleaseEditor>({ kind: 'closed' })
 
@@ -247,17 +253,37 @@ export class ReceivingBoardPageComponent {
   // ── cancel ──
 
   /** `shown` is the list the button sits in; a truck that moved to the other list has to be armed again. */
-  cancel(visit: TVisit, shown: TCancellableStatus) {
+  cancel(visit: TVisit, shown: TCancellableStatus, reason: string | null = null) {
     const key = `cancel:${visit.id}:${shown}`
     if (this.armed() !== key) {
       this.armed.set(key)
       return
     }
-    this.run(this.api.cancel(visit.id, null, shown), updated => `ยกเลิกแล้ว — ${updated.supplierName}`)
+    this.run(this.api.cancel(visit.id, reason, shown), updated => `ยกเลิกแล้ว — ${updated.supplierName}`)
   }
 
   isCancelArmed(visit: TVisit, shown: TCancellableStatus): boolean {
     return this.armed() === `cancel:${visit.id}:${shown}`
+  }
+
+  /** Close a visit of an earlier day that never unloaded, so its PO can be booked again. */
+  closeLeft(row: TLeftRow) {
+    if (row.kind === 'unloading') return
+    const by = this.emplCode()
+    if (!by) {
+      this.toast.danger(NO_EMPLOYEE_TEXT)
+      return
+    }
+    const action = LEFT_KIND[row.kind]
+    this.cancel(row.visit, action.status, action.reason(by))
+  }
+
+  closeLeftName(row: TLeftRow): string {
+    if (row.kind === 'unloading') return ''
+    const action = LEFT_KIND[row.kind]
+    const press = this.isCancelArmed(row.visit, action.status) ? 'กดอีกครั้งเพื่อยืนยัน' : action.buttonLabel
+    const queue = row.visit.queueNo === null ? '' : `คิว ${row.visit.queueNo} `
+    return `${press} ${queue}${row.visit.supplierName}`
   }
 
   private emplCode(): string | null {

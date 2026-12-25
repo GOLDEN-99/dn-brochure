@@ -527,18 +527,19 @@ describe('ReceivingBoardPageComponent', () => {
         await create(board({ leftOpen }))
 
         expect(section()).toBeNull()
-        expect(text()).not.toContain('รถค้างจากวันก่อน')
+        expect(text()).not.toContain('ค้างจากวันก่อน')
       })
     }
 
     it('lists each truck above the queue with its date, gate, POs and call time, in the order sent', async () => {
       await create(board({ leftOpen: [left(), left({ id: 22, supplierName: 'Zuellig', visitDate: '2026-11-24' })] }))
 
-      expect(section()!.textContent).toContain('รถค้างจากวันก่อน ยังไม่ได้ปล่อย (2)')
+      expect(section()!.textContent).toContain('รายการค้างจากวันก่อน (2)')
+      expect(section()!.querySelector('h2')!.textContent).toBe('รถยังไม่ได้ปล่อย')
       const first = rows()[0].textContent!.replace(/\s+/g, ' ')
       for (const part of ['23/11/2569', 'DKSH', 'ประตู 8', 'เรียกเข้า 15:20', 'HU PO1', 'DN D7']) expect(first).toContain(part)
       expect(rows()[1].textContent).toContain('Zuellig')
-      expect(text().indexOf('รถค้างจากวันก่อน')).toBeLessThan(text().indexOf('คิวรอเรียก'))
+      expect(text().indexOf('รายการค้างจากวันก่อน')).toBeLessThan(text().indexOf('คิวรอเรียก'))
     })
 
     it('offers only the typed release, never the one-press one', async () => {
@@ -610,6 +611,100 @@ describe('ReceivingBoardPageComponent', () => {
       expect(field('date').value).toBe('2026-11-24')
       expect(field('time').value).toBe('09:00')
       expect(rows().length).toBe(1)
+    })
+  })
+
+  describe('visits of earlier days that never unloaded', () => {
+    const waiting = visit(31, {
+      status: 'WAITING', visitDate: '2026-11-23T00:00:00', queueNo: 6, supplierName: 'DKSH',
+      arrivedAt: '2026-11-23T14:05:00', orders: [{ compType: 'HU', orderNumb: 'PO1' }],
+    })
+    const booked = visit(32, {
+      status: 'BOOKED', source: 'BOOKED', visitDate: '2026-11-24T00:00:00', queueNo: null, supplierName: 'Zuellig',
+      arrivedAt: null, windowLabel: '13:00–15:00', createdBy: 'SUPPLIER', billCount: 8, sizeClass: 'L',
+      orders: [{ compType: 'DN', orderNumb: 'D7' }],
+    })
+    const root = () => fixture.nativeElement as HTMLElement
+    const section = () => root().querySelector('[data-testid="left-open"]')
+    const headings = () => Array.from(section()!.querySelectorAll('h2')).map(e => e.textContent)
+    const rows = () => Array.from(section()!.querySelectorAll('[data-testid="left-pending-truck"]'))
+      .map(e => e.textContent!.replace(/\s+/g, ' '))
+    const button = (row: number) => section()!.querySelectorAll('[data-testid="left-pending-truck"] button')[row] as HTMLButtonElement
+    const click = (row: number) => {
+      button(row).click()
+      fixture.detectChanges()
+    }
+
+    it('shows a waiting and a booked visit in their own groups without counting them today', async () => {
+      await create(board({ leftPending: [waiting, booked] }))
+
+      expect(section()!.textContent).toContain('รายการค้างจากวันก่อน (2)')
+      expect(headings()).toEqual(['เช็คอินแล้ว ยังไม่ได้เรียกเข้าประตู', 'จองไว้ แต่รถไม่มา'])
+      const [first, second] = rows()
+      for (const part of ['23/11/2569', 'คิว 6', 'DKSH', '3 บิล', 'มาถึง 14:05', 'HU PO1']) expect(first).toContain(part)
+      expect(first).not.toContain('จองโดย')
+      for (const part of ['24/11/2569', 'Zuellig', 'ใหญ่ · 8 บิล', 'จอง 13:00–15:00', 'DN D7', 'จองโดย ซัพพลายเออร์']) expect(second).toContain(part)
+      expect(second).not.toContain('คิว')
+      expect(section()!.textContent).toContain('ให้เช็คอินใหม่ในวันนี้')
+      expect(text()).toContain('รอเรียก 2')
+      expect(text()).toContain('จองไว้ยังไม่มา 1')
+    })
+
+    it('puts the unloading group first', async () => {
+      await create(board({
+        leftOpen: [visit(21, { status: 'UNLOADING', visitDate: '2026-11-23', gateName: '8' })],
+        leftPending: [waiting, booked],
+      }))
+
+      expect(headings()).toEqual(['รถยังไม่ได้ปล่อย', 'เช็คอินแล้ว ยังไม่ได้เรียกเข้าประตู', 'จองไว้ แต่รถไม่มา'])
+    })
+
+    it('shows no section when both lists are empty', async () => {
+      await create(board({ leftOpen: [], leftPending: [] }))
+
+      expect(section()).toBeNull()
+    })
+
+    for (const [row, left, status, label, name, reason] of [
+      [0, waiting, 'WAITING', 'ปิดรายการ (ไม่ได้ลงของ)', 'คิว 6 DKSH', 'ค้างจากวันก่อน: เช็คอินแล้วไม่ได้เรียกเข้าประตู (4065)'],
+      [1, booked, 'BOOKED', 'ปิดรายการ (รถไม่มา)', 'Zuellig', 'ค้างจากวันก่อน: รถไม่มาตามที่จอง (4065)'],
+    ] as const) {
+      it(`closes a ${status} visit on the second press with its reason, then drops it`, async () => {
+        await create(board({ leftPending: [waiting, booked] }))
+        api.cancel.and.returnValue(of({ ...left, status: 'CANCELLED' }))
+        api.getBoard.and.returnValue(of(board({ leftPending: [] })))
+        expect(button(row).textContent!.trim()).toBe(label)
+        expect(button(row).getAttribute('aria-label')).toBe(`${label} ${name}`)
+
+        click(row)
+        expect(api.cancel).not.toHaveBeenCalled()
+        expect(button(row).textContent!.trim()).toBe('กดอีกครั้งเพื่อยืนยัน')
+        expect(button(row).getAttribute('aria-label')).toBe(`กดอีกครั้งเพื่อยืนยัน ${name}`)
+        click(row)
+
+        expect(api.cancel).toHaveBeenCalledOnceWith(left.id, reason, status)
+        expect(section()).toBeNull()
+      })
+    }
+
+    it('shows the server text of VISIT_CHANGED and reloads', async () => {
+      await create(board({ leftPending: [waiting] }))
+      api.cancel.and.returnValue(throwError(() => new HttpErrorResponse({
+        status: 409, error: { error: 'รถคันนี้เข้าประตูแล้ว', code: 'VISIT_CHANGED' },
+      })))
+
+      click(0)
+      click(0)
+
+      expect(toast.danger).toHaveBeenCalledOnceWith('รถคันนี้เข้าประตูแล้ว')
+      expect(api.getBoard).toHaveBeenCalledTimes(2)
+    })
+
+    it('still shows the unloading group with an older API that sends no leftPending', async () => {
+      await create(board({ leftOpen: [visit(21, { status: 'UNLOADING', visitDate: '2026-11-23', gateName: '8' })] }))
+
+      expect(headings()).toEqual(['รถยังไม่ได้ปล่อย'])
+      expect(rows()).toEqual([])
     })
   })
 
