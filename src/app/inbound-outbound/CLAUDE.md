@@ -123,6 +123,8 @@ list and no count. When not empty, a red section above the queue (both views) li
 - Columns: คิว, ช่วงเวลา, ผู้ส่งสินค้า / ใบสั่งซื้อ / หมายเหตุ, บิล / ขนาด / ประตูแนะนำ, จองโดย, เบอร์โทร (`driverPhone`), มาถึง, ประตู, ออก, สถานะ.
 - "พิมพ์เมื่อ" is stamped on `beforeprint` (button and Ctrl+P); "ข้อมูล ณ" is the board's `serverNow`, so a reprint of a page left
   open shows its data is old. The page does not refresh itself.
+- A supplier's own cancellation is stored as the reason `supplier`; `cancelReasonLabel` shows it as ยกเลิกโดยซัพพลายเออร์.
+  Every other reason prints as stored. Use that helper wherever a `cancelReason` is displayed.
 - The sheet header sits in `thead` so it repeats on every page. Screen-only controls use `d-print-none`; `@page` is A4 landscape.
 
 ## Refusals from the API
