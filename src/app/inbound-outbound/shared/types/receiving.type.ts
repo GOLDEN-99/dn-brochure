@@ -122,6 +122,15 @@ export type TReceivingBoard = {
   cancelled: TVisit[]
   /** Trucks of earlier days still unloading, oldest first; in no other list or count. Older API builds omit it. */
   leftOpen?: TVisit[]
+  /** Visits of earlier days still WAITING or BOOKED, by visit date then WAITING first. Older API builds omit it. */
+  leftPending?: TVisit[]
+}
+
+/** One row of the board's "left from an earlier day" section; the kind is what staff can do with it. */
+export type TLeftRow = {
+  /** `unloading`: type the release time. `waiting` / `booked`: close the visit, which frees its PO. */
+  kind: 'unloading' | 'waiting' | 'booked'
+  visit: TVisit
 }
 
 // ── requests ──
