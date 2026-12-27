@@ -25,6 +25,7 @@ type TCheckInfo = { title: string; next: string; tab: TPosMonitorTab | null }
 export const CHECK_INFO: Record<TPosMonitorCheckKey, TCheckInfo> = {
   APP_MIX: { title: 'ขายผ่าน DrugFront', next: 'ถามสาขาว่าสลับโปรแกรมเพราะอะไร แล้วแก้ล็อตหลังปิดยอด', tab: 'usage' },
   LOT_GAP: { title: 'ล็อตไม่ตรงสต๊อก', next: 'ดูแผนแก้ล็อต แล้วให้ IT รันหลังสาขาปิดยอด', tab: 'lots' },
+  RECEIPT: { title: 'รับสินค้าผ่าน DrugFront', next: 'ให้สาขาระบุล็อตจากกล่องในหน้ารับสินค้าของ DrugPOS หรือแจ้ง IT', tab: 'receipt' },
   TRANSFER: { title: 'โอนระหว่างสาขา', next: 'ดูใบโอนที่ค้างหรือไม่มีล็อต แล้วทำตามที่บอกในแต่ละใบ', tab: 'transfer' },
   MEMBER_TYPE: { title: 'สมาชิกยังไม่เป็น HUG Club', next: 'ให้ IT ปรับประเภทสมาชิกตามรายการ', tab: 'close' },
   CLOSE: { title: 'เงินสดตอนปิดยอด', next: 'ตรวจใบคืนและบิลที่ขายใหม่กับสาขา', tab: 'close' },

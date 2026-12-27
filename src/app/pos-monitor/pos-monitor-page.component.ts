@@ -5,6 +5,7 @@ import { OtherIncomeEmplAuthService } from '../other-income/shared/services/othe
 import { PosMonitorCloseComponent } from './pos-monitor-close.component';
 import { PosMonitorLotsComponent } from './pos-monitor-lots.component';
 import { PosMonitorOverviewComponent } from './pos-monitor-overview.component';
+import { PosMonitorReceiptsComponent } from './pos-monitor-receipts.component';
 import { PosMonitorService } from './pos-monitor.service';
 import { TPosMonitorBranch, TPosMonitorScope, TPosMonitorTab } from './pos-monitor.types';
 import { PosMonitorTransfersComponent } from './pos-monitor-transfers.component';
@@ -18,7 +19,7 @@ import { defaultRange, posMonitorErrorMessage, validateRange } from './pos-monit
  */
 @Component({
   selector: 'app-pos-monitor-page',
-  imports: [DatePipe, RouterLink, PosMonitorOverviewComponent, PosMonitorUsageComponent, PosMonitorLotsComponent, PosMonitorTransfersComponent, PosMonitorCloseComponent],
+  imports: [DatePipe, RouterLink, PosMonitorOverviewComponent, PosMonitorUsageComponent, PosMonitorLotsComponent, PosMonitorReceiptsComponent, PosMonitorTransfersComponent, PosMonitorCloseComponent],
   templateUrl: './pos-monitor-page.component.html',
 })
 export class PosMonitorPageComponent {
@@ -29,6 +30,7 @@ export class PosMonitorPageComponent {
     { key: 'overview', label: 'ภาพรวม' },
     { key: 'usage', label: 'ใช้ 2 โปรแกรม' },
     { key: 'lots', label: 'สต๊อกกับล็อต' },
+    { key: 'receipt', label: 'รับสินค้า' },
     { key: 'transfer', label: 'โอนสาขา' },
     { key: 'close', label: 'ปิดยอดและส่งข้อมูล' },
   ]

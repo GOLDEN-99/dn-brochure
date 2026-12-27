@@ -7,7 +7,7 @@ import { OtherIncomeEmplAuthService } from '../other-income/shared/services/othe
 import { PosMonitorPageComponent } from './pos-monitor-page.component';
 import { PosMonitorService } from './pos-monitor.service';
 import {
-  TPosMonitorAppUsage, TPosMonitorBranch, TPosMonitorCheck, TPosMonitorClose, TPosMonitorLots, TPosMonitorSummary, TPosMonitorTransfer,
+  TPosMonitorAppUsage, TPosMonitorBranch, TPosMonitorCheck, TPosMonitorClose, TPosMonitorLots, TPosMonitorReceipt, TPosMonitorSummary, TPosMonitorTransfer,
 } from './pos-monitor.types';
 
 const D19 = '2026-12-19T00:00:00', D20 = '2026-12-20T00:00:00'
@@ -41,6 +41,9 @@ const transfers: TPosMonitorTransfer[] = [
     goods: [{ goodCode: '11800', goodName: 'ก', qty: 2, missingLots: 2 }] },
   { requNumb: 'RQ70', direction: 'IN', otherBranch: '123', otherName: null, at: D20, program: 'DrugPOSApp', status: 'DONE', state: 'OK', goods: [] },
 ]
+const receipts: TPosMonitorReceipt[] = [
+  { docNumb: '432962', at: '2026-12-27T10:30:00', units: 9, goods: [{ goodCode: '10614', goodName: 'ก', qty: 7 }, { goodCode: '20001', goodName: 'ข', qty: 2 }] },
+]
 const close: TPosMonitorClose = {
   closeNumb: 'C1', closeDate: D20, closeTime: '21:00', emplCode: '11', program: 'DrugFront', cashSales: 5000, returns: 1096,
   expected: 3904, counted: 5000, difference: 1096, returnsOverCap: [{ returnNumb: 'R1', saleNumb: 'S1', amount: 1096, reRingBill: 'S2' }],
@@ -52,11 +55,12 @@ describe('PosMonitorPageComponent', () => {
   let service: jasmine.SpyObj<PosMonitorService>
 
   beforeEach(async () => {
-    service = jasmine.createSpyObj<PosMonitorService>('PosMonitorService', ['branches', 'summary', 'appUsage', 'lots', 'transfers', 'closes', 'members', 'sends'])
+    service = jasmine.createSpyObj<PosMonitorService>('PosMonitorService', ['branches', 'summary', 'appUsage', 'lots', 'receipts', 'transfers', 'closes', 'members', 'sends'])
     service.branches.and.returnValue(of([branch('191'), branch('192')]))
     service.summary.and.returnValue(of(summary(check({}))))
     service.appUsage.and.returnValue(of(usage))
     service.lots.and.returnValue(of(lots))
+    service.receipts.and.returnValue(of(receipts))
     service.transfers.and.returnValue(of(transfers))
     service.closes.and.returnValue(of([close]))
     service.members.and.returnValue(of([]))
@@ -157,6 +161,31 @@ describe('PosMonitorPageComponent', () => {
     expect(text()).toContain('G-FIX')
     expect(text()).not.toContain('G-REVIEW')
     expect(text()).toContain('แสดงแผนเท่านั้น')
+  })
+
+  it('lists DrugFront receipts waiting for lots, with their goods and the next step', () => {
+    service.summary.and.returnValue(of(summary(check({ key: 'RECEIPT', state: 'PROBLEM', openCount: 1, message: 'รอระบุล็อต 1 ใบ' }))))
+    create()
+    click('ดูรายการ')
+    expect(component.tab()).toBe('receipt')
+    expect(text()).toContain('432962')
+    expect(text()).toContain('27/12/2026 10:30')
+    expect(text()).toContain('2 รายการ 9 ชิ้น')
+    expect(text()).toContain('10614')
+    expect(text()).toContain('หน้ารับสินค้าของ DrugPOS')
+  })
+
+  it('says so when no receipt waits, and never when the list could not load', () => {
+    service.receipts.and.returnValue(of([]))
+    create()
+    click('รับสินค้า')
+    expect(text()).toContain('ไม่มีใบรับจาก DrugFront ที่รอระบุล็อต')
+    service.receipts.and.returnValue(throwError(() => new HttpErrorResponse({ status: 503, error: { message: 'ฐานข้อมูลตอบช้า' } })))
+    component.apply()
+    fixture.detectChanges()
+    fixture.detectChanges()
+    expect(text()).toContain('ฐานข้อมูลตอบช้า')
+    expect(text()).not.toContain('ไม่มีใบรับจาก DrugFront ที่รอระบุล็อต')
   })
 
   it('lists open transfers with the next step, and finished ones only on request', () => {

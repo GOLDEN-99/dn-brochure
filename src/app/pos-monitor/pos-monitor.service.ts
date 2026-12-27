@@ -8,6 +8,7 @@ import {
   TPosMonitorClose,
   TPosMonitorLots,
   TPosMonitorMember,
+  TPosMonitorReceipt,
   TPosMonitorScope,
   TPosMonitorSends,
   TPosMonitorSummary,
@@ -35,6 +36,11 @@ export class PosMonitorService {
   /** Lots are compared as they are now, so there is no date range. */
   lots({ emplCode, branchCode }: TPosMonitorScope): Observable<TPosMonitorLots> {
     return this.api.get<TPosMonitorLots>(`${this.url}/lots`, { params: { emplCode, branchCode } })
+  }
+
+  /** Every receipt still waiting for lots, so there is no date range. */
+  receipts({ emplCode, branchCode }: TPosMonitorScope): Observable<TPosMonitorReceipt[]> {
+    return this.api.get<TPosMonitorReceipt[]>(`${this.url}/receipts`, { params: { emplCode, branchCode } })
   }
 
   /** Transfers in the range, plus every open one whatever its date. */
