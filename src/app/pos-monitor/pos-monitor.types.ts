@@ -1,11 +1,11 @@
 // other-income-api `/pos-monitor` (docs/pos-monitor.md there). Dates arrive as ISO text.
 
 export type TPosMonitorCheckKey =
-  | 'APP_MIX' | 'LOT_GAP' | 'TRANSFER' | 'MEMBER_TYPE' | 'CLOSE' | 'CRM_SEND' | 'ETAX_SEND' | 'TILL' | 'OFFLINE'
+  | 'APP_MIX' | 'LOT_GAP' | 'RECEIPT' | 'TRANSFER' | 'MEMBER_TYPE' | 'CLOSE' | 'CRM_SEND' | 'ETAX_SEND' | 'TILL' | 'OFFLINE'
 
 export type TPosMonitorState = 'OK' | 'WARN' | 'PROBLEM' | 'UNKNOWN' | 'FIXED' | 'NOT_STARTED'
 export type TPosMonitorProgram = 'DrugPOSApp' | 'DrugFront'
-export type TPosMonitorTab = 'overview' | 'usage' | 'lots' | 'transfer' | 'close'
+export type TPosMonitorTab = 'overview' | 'usage' | 'lots' | 'receipt' | 'transfer' | 'close'
 
 /** What every request carries. A new object, even with the same values, loads again. */
 export type TPosMonitorScope = {
@@ -97,6 +97,14 @@ export type TPosMonitorLots = {
   ledgerMismatch: number
   goods: TPosMonitorLotGood[]
   fixes: TPosMonitorLotFix[]
+}
+
+/** A document received in DrugFront. Its goods are only the ones still waiting for lots. */
+export type TPosMonitorReceipt = {
+  docNumb: string
+  at: string
+  units: number
+  goods: { goodCode: string; goodName: string | null; qty: number }[]
 }
 
 export type TPosMonitorTransferStatus =
