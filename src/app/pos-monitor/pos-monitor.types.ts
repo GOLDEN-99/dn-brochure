@@ -20,6 +20,8 @@ export type TPosMonitorScope = {
 export type TPosMonitorBranch = {
   branchCode: string
   branchName: string | null
+  zoneCode: string | null
+  zoneName: string | null
   /** null = the branch's lots were never seeded */
   startedAt: string | null
   tills: number

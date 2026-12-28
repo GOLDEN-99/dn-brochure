@@ -20,14 +20,17 @@
     </div>
   } @else if (!branches().length) {
     <div class="alert alert-info" role="status">
-      ยังไม่มีสาขาที่ยืนยันเครื่อง DrugPOS
-      <a routerLink="/pos-terminal" class="alert-link">ไปหน้ายืนยันเครื่อง POS</a>
+      ไม่มีสาขาที่ใช้ DrugPOS ในเขตที่คุณดูแล ถ้าเขตของคุณไม่ถูกต้อง แจ้ง IT
     </div>
   } @else {
     <form class="d-flex flex-wrap gap-2 mb-3 align-items-center" (submit)="$event.preventDefault(); apply()">
       <select class="form-select form-select-sm w-auto" aria-label="สาขา" (change)="selectBranch($any($event.target).value)">
-        @for (b of branches(); track b.branchCode) {
-          <option [value]="b.branchCode" [selected]="b.branchCode === branchCode()">{{ b.branchCode }} {{ b.branchName }}</option>
+        @for (z of zones(); track $index) {
+          <optgroup [label]="z.zone">
+            @for (b of z.branches; track b.branchCode) {
+              <option [value]="b.branchCode" [selected]="b.branchCode === branchCode()">{{ b.branchCode }} {{ b.branchName }}</option>
+            }
+          </optgroup>
         }
       </select>
       <input type="date" class="form-control form-control-sm w-auto" aria-label="ตั้งแต่วันที่" [value]="from()" (input)="from.set($any($event.target).value)" />
@@ -41,6 +44,7 @@
       }
       @if (branch(); as b) {
         <span class="small text-muted ms-auto">
+          @if (b.zoneName) { เขต {{ b.zoneName }} · }
           เครื่องที่ยืนยันแล้ว {{ b.tills }} เครื่อง ·
           @if (b.startedAt) { เริ่มนับล็อต {{ b.startedAt | date: 'dd/MM/yyyy HH:mm' }} } @else { ยังไม่ได้ตั้งต้นล็อต }
         </span>

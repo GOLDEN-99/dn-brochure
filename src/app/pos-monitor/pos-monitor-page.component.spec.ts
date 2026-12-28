@@ -11,7 +11,8 @@ import {
 } from './pos-monitor.types';
 
 const D19 = '2026-12-19T00:00:00', D20 = '2026-12-20T00:00:00'
-const branch = (branchCode: string): TPosMonitorBranch => ({ branchCode, branchName: 'ทดสอบ', startedAt: '2026-12-18T08:55:00', tills: 3 })
+const branch = (branchCode: string, zoneCode: string | null = '1', zoneName: string | null = 'TEAM A'): TPosMonitorBranch =>
+  ({ branchCode, branchName: 'ทดสอบ', zoneCode, zoneName, startedAt: '2026-12-18T08:55:00', tills: 3 })
 const check = (over: Partial<TPosMonitorCheck>): TPosMonitorCheck => ({
   key: 'APP_MIX', state: 'OK', openCount: 0, message: '', days: [{ date: D20, count: 0, total: null, state: 'OK' }], ...over,
 })
@@ -95,6 +96,23 @@ describe('PosMonitorPageComponent', () => {
     expect(service.branches).toHaveBeenCalledOnceWith('4065')
     expect(service.summary).toHaveBeenCalledOnceWith(jasmine.objectContaining({ emplCode: '4065', branchCode: '191' }))
     expect(text()).toContain('ไม่มีเรื่องค้าง')
+  })
+
+  it('groups the branch picker by zone and opens the first branch shown', () => {
+    service.branches.and.returnValue(of([branch('10', null, null), branch('116', '10', 'TEAM J'), branch('191', '2', 'TEAM B'), branch('192', '2', 'TEAM B')]))
+    create()
+    const groups = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLOptGroupElement>('select[aria-label="สาขา"] optgroup')]
+    expect(groups.map(g => [g.label, ...[...g.querySelectorAll('option')].map(o => o.value)]))
+      .toEqual([['TEAM B', '191', '192'], ['TEAM J', '116'], ['ไม่ระบุเขต', '10']])
+    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('select[aria-label="สาขา"]')!.value).toBe('191')
+    expect(text()).toContain('เขต TEAM B')
+  })
+
+  it('tells an employee with no pilot branch in their zones so', () => {
+    service.branches.and.returnValue(of([]))
+    create()
+    expect(text()).toContain('ไม่มีสาขาที่ใช้ DrugPOS ในเขตที่คุณดูแล')
+    expect(service.summary).not.toHaveBeenCalled()
   })
 
   it('lists an open problem with its next step and opens its tab', () => {
