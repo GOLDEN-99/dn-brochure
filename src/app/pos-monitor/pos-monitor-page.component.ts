@@ -1,6 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
 import { OtherIncomeEmplAuthService } from '../other-income/shared/services/other-income-empl-auth.service';
 import { PosMonitorCloseComponent } from './pos-monitor-close.component';
 import { PosMonitorLotsComponent } from './pos-monitor-lots.component';
@@ -10,7 +9,7 @@ import { PosMonitorService } from './pos-monitor.service';
 import { TPosMonitorBranch, TPosMonitorScope, TPosMonitorTab } from './pos-monitor.types';
 import { PosMonitorTransfersComponent } from './pos-monitor-transfers.component';
 import { PosMonitorUsageComponent } from './pos-monitor-usage.component';
-import { defaultRange, posMonitorErrorMessage, validateRange } from './pos-monitor.util';
+import { defaultRange, groupByZone, posMonitorErrorMessage, validateRange } from './pos-monitor.util';
 
 /**
  * What went wrong at a DrugPOS pilot branch, on which day, and what to do next. Read only.
@@ -19,7 +18,7 @@ import { defaultRange, posMonitorErrorMessage, validateRange } from './pos-monit
  */
 @Component({
   selector: 'app-pos-monitor-page',
-  imports: [DatePipe, RouterLink, PosMonitorOverviewComponent, PosMonitorUsageComponent, PosMonitorLotsComponent, PosMonitorReceiptsComponent, PosMonitorTransfersComponent, PosMonitorCloseComponent],
+  imports: [DatePipe, PosMonitorOverviewComponent, PosMonitorUsageComponent, PosMonitorLotsComponent, PosMonitorReceiptsComponent, PosMonitorTransfersComponent, PosMonitorCloseComponent],
   templateUrl: './pos-monitor-page.component.html',
 })
 export class PosMonitorPageComponent {
@@ -39,6 +38,7 @@ export class PosMonitorPageComponent {
   readonly loading = signal(true)
   readonly error = signal('')
   readonly branches = signal<TPosMonitorBranch[]>([])
+  readonly zones = computed(() => groupByZone(this.branches()))
   readonly branchCode = signal('')
   readonly from = signal(defaultRange().from)
   readonly to = signal(defaultRange().to)
@@ -58,7 +58,7 @@ export class PosMonitorPageComponent {
     this.service.branches(this.employee()?.emplCode ?? '').subscribe({
       next: branches => {
         this.branches.set(branches)
-        this.branchCode.set(branches[0]?.branchCode ?? '')
+        this.branchCode.set(this.zones()[0]?.branches[0].branchCode ?? '')
         this.loading.set(false)
         this.apply()
       },

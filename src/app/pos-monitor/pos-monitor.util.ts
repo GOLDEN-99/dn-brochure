@@ -4,6 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, map, Observable, of, startWith, switchMap } from 'rxjs';
 import { apiErrorMessage } from '../branch-pharmacist/branch-pharmacist.util';
 import {
+  TPosMonitorBranch,
   TPosMonitorCheck,
   TPosMonitorCheckKey,
   TPosMonitorProgram,
@@ -70,6 +71,24 @@ export const knownChecks = (checks: readonly TPosMonitorCheck[]) => checks.filte
 /** Checks someone has to act on, worst first. One that could not run is among them: it is not OK. */
 export function openChecks(checks: readonly TPosMonitorCheck[]): TPosMonitorCheck[] {
   return knownChecks(checks).filter(c => c.state in RANK).sort((a, b) => RANK[a.state]! - RANK[b.state]!)
+}
+
+// ── branches ──
+
+export type TZoneGroup = { zone: string; branches: TPosMonitorBranch[] }
+
+/** For the branch picker: zones by code, branches in the order the API gave. A branch with no zone comes last. */
+export function groupByZone(branches: readonly TPosMonitorBranch[]): TZoneGroup[] {
+  const groups = new Map<string, TZoneGroup>()
+  for (const b of branches) {
+    const code = b.zoneCode ?? ''
+    const group = groups.get(code) ?? { zone: b.zoneName || code || 'ไม่ระบุเขต', branches: [] }
+    group.branches.push(b)
+    groups.set(code, group)
+  }
+  return [...groups]
+    .sort(([a], [b]) => Number(!a) - Number(!b) || a.localeCompare(b, 'en', { numeric: true }))
+    .map(([, group]) => group)
 }
 
 // ── dates ──
