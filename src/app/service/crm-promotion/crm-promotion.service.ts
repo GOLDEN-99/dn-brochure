@@ -1,9 +1,8 @@
-import { inject, Injectable, signal } from '@angular/core';
-import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { Observable, switchMap } from 'rxjs';
+import { inject, Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
 import { ApiService } from '../api/api.service';
 import { environment } from '../../../environments/environment';
-import { TCreatePromotionRequest, TPromotionDetail, TPromotionListDetail, TPromotionListItem, TPromotionQuery } from '../../types/crm-promotion.type';
+import { TCreatePromotionRequest, TPromotionDetail, TPromotionListDetail, TPromotionListItem, TPromotionPage, TPromotionPageQuery, TPromotionQuery } from '../../types/crm-promotion.type';
 import {
   TCreateItemPriceRequest,
   TItemPriceRequestDetail,
@@ -19,21 +18,19 @@ export class CrmPromotionService {
   private readonly api = inject(ApiService)
   private readonly url = environment.oi + '/crm'
 
-  private readonly refetchListSig = signal(0)
-  private readonly refetchList$ = toObservable(this.refetchListSig)
-  private readonly allPromotions$ = this.refetchList$.pipe(
-    switchMap(() => this.api.get<TPromotionListItem[]>(`${this.url}/promotions`))
-  )
-  allPromotions = toSignal(this.allPromotions$, { initialValue: [] })
-
-  refetchPromotions() { this.refetchListSig.update(v => v + 1) }
-
   createPromotion(req: TCreatePromotionRequest): Observable<{ id: number }> {
     return this.api.post(`${this.url}/promotions`, req)
   }
 
   getPromotionById(id: number): Observable<TPromotionDetail> {
     return this.api.get(`${this.url}/promotions/${id}`)
+  }
+
+  /** One page of the promotion list, by name, with the count of every section. */
+  getPromotionPage(query: TPromotionPageQuery): Observable<TPromotionPage> {
+    const params: Record<string, string | number> = {}
+    for (const [k, v] of Object.entries(query)) if (v) params[k] = v
+    return this.api.get<TPromotionPage>(`${this.url}/promotions/page`, { params })
   }
 
   /**

@@ -289,9 +289,11 @@ not look across rows.
 
 ## Services
 
-`CrmPromotionService` (root) is the promotion CRUD surface: `allPromotions`
-signal, `createPromotion`, `getPromotionById`, `updatePromotion`,
-`togglePromotionStatus`. Cache invalidation idiom throughout this module is a
+`CrmPromotionService` (root) is the promotion CRUD surface: `getPromotionPage`,
+`createPromotion`, `getPromotionById`, `updatePromotion`, `togglePromotionStatus`.
+It caches nothing. The list page (`promotions/`) holds 25 rows at a time: the API
+(`GET /crm/promotions/page`) filters, counts the tabs and pages, and the URL query
+string (`month`, `status`, `q`, `section`, `page`) is the filter state. Cache invalidation idiom throughout this module is a
 counter signal + `toObservable` + `switchMap` re-fetch, exposed as a
 `refetch*()` method — `BranchConfigService`, `ProductConfigService` follow it
 too. `ProductGroupConfigService` is the only route-scoped service (provided on

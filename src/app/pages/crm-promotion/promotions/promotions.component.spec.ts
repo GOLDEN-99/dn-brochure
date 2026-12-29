@@ -1,204 +1,162 @@
-import { signal } from '@angular/core';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
-import { Observable, of, throwError } from 'rxjs';
+import { Component } from '@angular/core';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { CrmPromotionService } from '../../../service/crm-promotion/crm-promotion.service';
-import { TPromotionDetail, TPromotionListDetail, TPromotionListItem } from '../../../types/crm-promotion.type';
+import { TPromotionListDetail, TPromotionPage, TPromotionPageQuery } from '../../../types/crm-promotion.type';
 import { PAGE_SIZE, PromotionsComponent } from './promotions.component';
 
-const header = (id: number, over: Partial<TPromotionListItem> = {}): TPromotionListItem => ({
-  id, promotionName: `promo ${String(id).padStart(3, '0')}`, promotionType: 'ITEM', source: 'HU', action: 'ITEMPRICE',
-  thresholdType: 'ITEMEXIST', isRepeat: true, promotionStatus: 'ACTIVE',
-  startdate: '2026-10-01', enddate: '2026-10-31', promotionPriority: 0, promotionOrder: 0,
+const promo = (id: number, over: Partial<TPromotionListDetail> = {}): TPromotionListDetail => ({
+  id, promotionName: `promo ${id}`, promotionDesc: '', promotionType: 'ITEM', source: 'HU', action: 'ITEMPRICE',
+  thresholdType: 'ITEMEXIST', isRepeat: true, promotionStatus: 'ACTIVE', isBranchSpecific: false, isMemberSpecific: false,
+  startdate: '2026-10-01', enddate: '2026-10-31', limitTime: false, startTime: '', endTime: '', activeDays: '1111111',
+  promotionPriority: 0, promotionOrder: 0, tiers: [{ thresholdValue: 0, rewardValue: 89 }],
+  filterList: [{ filterType: 'EXIST', filterValue: 1, productList: [{ goodCode: `G${id}`, goodName: 'Vida C', sku: `S${id}` }] }],
+  rewardPool: [], members: [], branchCount: 0,
   ...over,
 });
 
-const detailOf = (h: TPromotionListItem, over: Partial<TPromotionDetail> = {}): TPromotionDetail => ({
-  ...h, promotionDesc: '', isBranchSpecific: false, isMemberSpecific: false,
-  limitTime: false, startTime: '', endTime: '', activeDays: '1111111',
-  tiers: [{ thresholdValue: 0, rewardValue: 89 }],
-  filterList: [{ filterType: 'EXIST', filterValue: 1, productList: [{ goodCode: `G${h.id}`, goodName: 'Vida C', sku: `S${h.id}` }] }],
-  rewardPool: [], branches: [], members: [],
-  ...over,
+const pageOf = (items: TPromotionListDetail[], over: Partial<TPromotionPage> = {}): TPromotionPage => ({
+  items, page: 1, pageSize: PAGE_SIZE, total: items.length,
+  sections: { GOODS: items.length, SPEND: 0, BILL: 0, OTHER: 0 }, ...over,
 });
 
-const listDetailOf = (d: TPromotionDetail): TPromotionListDetail => {
-  const { branches, ...rest } = d;
-  return { ...rest, branchCount: branches.length };
-};
-
-const item = header(1, { promotionName: 'ราคาพิเศษ Vida' });
-const spend = header(2, {
-  promotionName: 'ครบ 500', promotionType: 'BUNDLE', thresholdType: 'BUNDLESUBTOTAL',
-  action: 'BUNDLEBATHDISC', isRepeat: false, promotionStatus: 'INACTIVE',
-});
-const spendDetail = detailOf(spend, {
-  tiers: [{ thresholdValue: 500, rewardValue: 50 }],
-  isBranchSpecific: true,
-  branches: [{ branchCode: '0001', branchName: 'A' }, { branchCode: '0002', branchName: 'B' }],
-  filterList: [{ filterType: 'EXIST', filterValue: 1, productList: [
-    { goodCode: '2001', goodName: 'Eucerin A', sku: 'E1' }, { goodCode: '2002', goodName: 'Eucerin B', sku: 'E2' },
-  ] }],
-});
+@Component({ template: '' })
+class StubDetailPage {}
 
 describe('PromotionsComponent', () => {
-  let fixture: ComponentFixture<PromotionsComponent>;
+  let harness: RouterTestingHarness;
   let component: PromotionsComponent;
-  let getPromotionById: jasmine.Spy;
-  let getPromotionDetails: jasmine.Spy;
-  const router = jasmine.createSpyObj('Router', ['navigate']);
+  let getPromotionPage: jasmine.Spy<(q: TPromotionPageQuery) => Observable<TPromotionPage>>;
 
-  function create(headers: TPromotionListItem[], bulk: () => Observable<unknown>, byId: (id: number) => Observable<TPromotionDetail>) {
-    getPromotionDetails = jasmine.createSpy('getPromotionDetails').and.callFake(bulk);
-    getPromotionById = jasmine.createSpy('getPromotionById').and.callFake(byId);
+  async function open(url = '/crm-promotion', answer: (q: TPromotionPageQuery) => Observable<TPromotionPage> = () => of(pageOf([promo(1)]))) {
+    getPromotionPage = jasmine.createSpy('getPromotionPage').and.callFake(answer);
     TestBed.configureTestingModule({
-      imports: [PromotionsComponent],
       providers: [
-        { provide: CrmPromotionService, useValue: { allPromotions: signal(headers), getPromotionDetails, getPromotionById } },
-        { provide: Router, useValue: router },
+        provideRouter([
+          { path: 'crm-promotion', component: PromotionsComponent },
+          { path: 'crm-promotion/:id', component: StubDetailPage },
+        ]),
+        { provide: CrmPromotionService, useValue: { getPromotionPage } },
       ],
     });
-    fixture = TestBed.createComponent(PromotionsComponent);
-    component = fixture.componentInstance;
-    fixture.detectChanges();
-    TestBed.flushEffects();
-    fixture.detectChanges();
+    harness = await RouterTestingHarness.create();
+    component = await harness.navigateByUrl(url, PromotionsComponent);
+    harness.detectChanges();
   }
 
-  describe('with include=details (bulk)', () => {
-    beforeEach(() => create(
-      [item, spend],
-      () => of([listDetailOf(detailOf(item)), listDetailOf(spendDetail)]),
-      () => throwError(() => new Error('should not be called')),
-    ));
+  const settle = async () => { await harness.fixture.whenStable(); harness.detectChanges(); };
+  const lastQuery = () => getPromotionPage.calls.mostRecent().args[0];
+  const text = () => harness.routeNativeElement!.textContent!;
+  const button = (label: string) => [...harness.routeNativeElement!.querySelectorAll('button')]
+    .find(b => (b.getAttribute('aria-label') ?? b.textContent!).trim() === label)!;
 
-    it('loads every detail in one call and none per row', () => {
-      expect(component.mode()).toBe('bulk');
-      expect(getPromotionDetails).toHaveBeenCalledTimes(1);
-      expect(getPromotionById).not.toHaveBeenCalled();
-    });
+  it('asks for the first page of the goods tab, once', async () => {
+    await open();
+    expect(getPromotionPage).toHaveBeenCalledTimes(1);
+    expect(lastQuery()).toEqual({ status: '', search: '', section: 'GOODS', page: 1, pageSize: PAGE_SIZE });
+  });
 
-    it('places rows in sections and words them through describePromotion', () => {
-      const counts = Object.fromEntries(component.sections().map(s => [s.key, s.rows.length]));
-      expect(counts).toEqual({ GOODS: 1, SPEND: 1, BILL: 0 });
-      expect(component.rows().find(r => r.item.id === 1)!.description!.deal).toBe('Vida C ×1 → 89.-');
-      expect(component.rows().find(r => r.item.id === 2)!.description!.deal).toBe('กลุ่มสินค้า 2 รายการ ครบ 500 → ลด 50.-');
-    });
+  it('words each row and shows its branch scope', async () => {
+    await open(undefined, () => of(pageOf([promo(1, { isBranchSpecific: true, branchCount: 81 })])));
+    expect(text()).toContain('Vida C ×1 → 89.-');
+    expect(text()).toContain('81 สาขา');
+  });
 
-    it('shows branch scope from the count', () => {
-      const d = component.rows().find(r => r.item.id === 2)!.detail!;
-      expect(component.branchScope(d)).toBe('2 สาขา');
-    });
-
-    it('filters by status', () => {
-      component.setStatus('INACTIVE');
-      expect(component.rows().map(r => r.item.id)).toEqual([2]);
-    });
-
-    it('finds a promotion by a good it names, not only by its own name', () => {
-      component.setQuery('eucerin b');
-      expect(component.rows().map(r => r.item.id)).toEqual([2]);
-      component.setQuery('E1');
-      expect(component.rows().map(r => r.item.id)).toEqual([2]);
-    });
-
-    it('shows the active tab only', () => {
-      expect(component.pagedRows().map(r => r.item.id)).toEqual([1]);
-      component.selectSection('SPEND');
-      expect(component.pagedRows().map(r => r.item.id)).toEqual([2]);
-    });
-
-    it('opens the detail page on row click', () => {
-      component.onClickRow(2);
-      expect(router.navigate).toHaveBeenCalledWith(['/crm-promotion', 2]);
+  it('reopens the view the URL describes', async () => {
+    await open('/crm-promotion?month=2026-12&status=ACTIVE&q=vida&section=SPEND&page=3');
+    expect(lastQuery()).toEqual({
+      status: 'ACTIVE', search: 'vida', section: 'SPEND', page: 3, pageSize: PAGE_SIZE,
+      activeFrom: '2026-12-01', activeTo: '2026-12-31',
     });
   });
 
-  describe('against an API without include=details (per-row fallback)', () => {
-    const many = Array.from({ length: PAGE_SIZE + 5 }, (_, i) => header(i + 10));
-    const broken = many[1];
+  it('ignores URL values it cannot use', async () => {
+    await open('/crm-promotion?month=2026-13&section=NOPE&page=-2');
+    expect(lastQuery()).toEqual({ status: '', search: '', section: 'GOODS', page: 1, pageSize: PAGE_SIZE });
+  });
 
-    beforeEach(() => create(
-      many,
-      () => of(many),   // the old API ignores include and answers with headers
-      id => id === broken.id ? throwError(() => new Error('500')) : of(detailOf(header(id))),
-    ));
-
-    it('falls back when the bulk answer has no tiers', () => {
-      expect(component.mode()).toBe('perRow');
+  for (const [month, lastDay] of [['2027-02', '2027-02-28'], ['2028-02', '2028-02-29'], ['2027-04', '2027-04-30']]) {
+    it(`sends the real last day of ${month}`, async () => {
+      await open(`/crm-promotion?month=${month}`);
+      expect(lastQuery().activeTo).toBe(lastDay);
     });
+  }
 
-    it('fetches only the rows on the current page', () => {
-      const asked = getPromotionById.calls.allArgs().map(a => a[0]);
-      expect(asked.length).toBe(PAGE_SIZE);
-      expect(asked).toEqual(component.pagedRows().map(r => r.item.id));
-    });
-
-    it('marks a failed row as failed, not loading', () => {
-      expect(component.rows().find(r => r.item.id === broken.id)!.detail).toBeNull();
-      expect(fixture.nativeElement.textContent).toContain('โหลดรายละเอียดไม่ได้');
-    });
-
-    it('fetches the next page when it is opened, and never refetches a loaded row', () => {
+  it('returns to the first page when a filter or the tab changes', async () => {
+    await open('/crm-promotion?page=4');
+    for (const change of [() => component.setMonth('2026-12'), () => component.setStatus('INACTIVE'), () => component.selectSection('BILL')]) {
       component.goToPage(1);
-      TestBed.flushEffects();
-      const asked = getPromotionById.calls.allArgs().map(a => a[0]);
-      expect(asked.length).toBe(many.length);
-      expect(new Set(asked).size).toBe(many.length);
-    });
+      await harness.navigateByUrl('/crm-promotion?page=4');
+      change();
+      await settle();
+      expect(lastQuery().page).toBe(1);
+    }
   });
 
-  it('falls back when the bulk request itself fails', () => {
-    create([item], () => throwError(() => new Error('429')), () => of(detailOf(item)));
-    expect(component.mode()).toBe('perRow');
-    expect(getPromotionById).toHaveBeenCalledWith(1);
+  it('clears the month', async () => {
+    await open('/crm-promotion?month=2026-12');
+    button('ทุกเดือน').click();
+    await settle();
+    expect(lastQuery().activeFrom).toBeUndefined();
   });
 
-  describe('month filter', () => {
-    const span = (id: number, startdate: string, enddate: string) => header(id, { startdate, enddate });
-    const list = [
-      span(1, '2026-12-15T00:00:00', '2027-01-15T00:00:00'),  // crosses the year end
-      span(2, '2026-11-01T00:00:00', '2027-03-31T00:00:00'),  // covers whole months
-      span(3, '2027-01-31T00:00:00', '2027-02-28T00:00:00'),  // starts on a month's last day
-      span(4, '2026-12-01T00:00:00', '2027-02-01T00:00:00'),  // ends on a month's first day
-      header(5, { startdate: '2027-01-01', enddate: '2027-01-31', promotionStatus: 'INACTIVE' }),
-    ];
-    const ids = () => component.rows().map(r => r.item.id);
-
-    beforeEach(() => create(list, () => of(list.map(h => listDetailOf(detailOf(h)))), () => of(detailOf(item))));
-
-    it('shows every promotion until a month is picked, and again when it is cleared', () => {
-      expect(ids()).toEqual([1, 2, 3, 4, 5]);
-      component.setMonth('2026-11');
-      component.setMonth('');
-      expect(ids()).toEqual([1, 2, 3, 4, 5]);
-    });
-
-    it('keeps promotions whose dates touch the month, both ends inclusive', () => {
-      component.setMonth('2026-12');
-      expect(ids()).toEqual([1, 2, 4]);
-      component.setMonth('2027-01');
-      expect(ids()).toEqual([1, 2, 3, 4, 5]);
-      component.setMonth('2027-02');
-      expect(ids()).toEqual([2, 3, 4]);
-      component.setMonth('2027-04');
-      expect(ids()).toEqual([]);
-    });
-
-    it('combines with the status filter', () => {
-      component.setMonth('2027-01');
-      component.setStatus('INACTIVE');
-      expect(ids()).toEqual([5]);
-    });
+  it('shows the count of every tab, and the check tab only when it holds something', async () => {
+    await open(undefined, () => of(pageOf([promo(1)], { sections: { GOODS: 700, SPEND: 12, BILL: 3, OTHER: 0 } })));
+    expect(component.sections().map(s => [s.key, s.count])).toEqual([['GOODS', 700], ['SPEND', 12], ['BILL', 3]]);
   });
 
-  it('pages a long tab and resets to the first page on a new search', () => {
-    const many = Array.from({ length: PAGE_SIZE + 1 }, (_, i) => header(i + 100));
-    create(many, () => of(many.map(h => listDetailOf(detailOf(h)))), () => of(detailOf(item)));
-    expect(component.pageCount()).toBe(2);
-    component.goToPage(1);
-    expect(component.pagedRows().length).toBe(1);
-    component.setQuery('promo');
-    expect(component.currentPage()).toBe(0);
+  it('pages with the total from the API', async () => {
+    await open(undefined, () => of(pageOf([promo(1)], { total: PAGE_SIZE * 2 + 1 })));
+    expect(text()).toContain('หน้า 1 / 3');
+    expect(button('หน้าก่อน').disabled).toBeTrue();
+    button('หน้าถัดไป').click();
+    await settle();
+    expect(lastQuery().page).toBe(2);
+  });
+
+  it('searches once typing pauses, not on every key', fakeAsync(() => {
+    open();
+    tick();
+    getPromotionPage.calls.reset();
+    for (const q of ['v', 'vi', 'vida']) { component.setQuery(q); tick(100); }
+    expect(getPromotionPage).not.toHaveBeenCalled();
+    tick(300);
+    harness.detectChanges();
+    tick();
+    expect(getPromotionPage.calls.allArgs().map(a => a[0].search)).toEqual(['vida']);
+  }));
+
+  it('drops the late answer to a filter that has been replaced', async () => {
+    const slow = new Subject<TPromotionPage>();
+    await open(undefined, q => q.section === 'SPEND' ? slow : of(pageOf([promo(q.section === 'BILL' ? 7 : 1)])));
+    component.selectSection('SPEND');
+    await settle();
+    expect(text()).toContain('กำลังโหลด');
+    component.selectSection('BILL');
+    await settle();
+    slow.next(pageOf([promo(99)]));
+    harness.detectChanges();
+    expect(component.rows().map(r => r.item.id)).toEqual([7]);
+  });
+
+  it('says when loading fails, and retries', async () => {
+    let up = false;
+    await open(undefined, () => up ? of(pageOf([promo(1)])) : throwError(() => new Error('500')));
+    expect(text()).toContain('โหลดรายการโปรโมชั่นไม่สำเร็จ');
+    expect(text()).not.toContain('ไม่พบข้อมูล');
+    up = true;
+    button('ลองใหม่').click();
+    await settle();
+    expect(component.rows().map(r => r.item.id)).toEqual([1]);
+    expect(text()).not.toContain('โหลดรายการโปรโมชั่นไม่สำเร็จ');
+  });
+
+  it('opens the detail page on row click', async () => {
+    await open(undefined, () => of(pageOf([promo(42)])));
+    harness.routeNativeElement!.querySelector<HTMLButtonElement>('.list-group-item')!.click();
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/crm-promotion/42');
   });
 });
