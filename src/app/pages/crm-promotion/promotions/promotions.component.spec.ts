@@ -154,6 +154,44 @@ describe('PromotionsComponent', () => {
     expect(getPromotionById).toHaveBeenCalledWith(1);
   });
 
+  describe('month filter', () => {
+    const span = (id: number, startdate: string, enddate: string) => header(id, { startdate, enddate });
+    const list = [
+      span(1, '2026-12-15T00:00:00', '2027-01-15T00:00:00'),  // crosses the year end
+      span(2, '2026-11-01T00:00:00', '2027-03-31T00:00:00'),  // covers whole months
+      span(3, '2027-01-31T00:00:00', '2027-02-28T00:00:00'),  // starts on a month's last day
+      span(4, '2026-12-01T00:00:00', '2027-02-01T00:00:00'),  // ends on a month's first day
+      header(5, { startdate: '2027-01-01', enddate: '2027-01-31', promotionStatus: 'INACTIVE' }),
+    ];
+    const ids = () => component.rows().map(r => r.item.id);
+
+    beforeEach(() => create(list, () => of(list.map(h => listDetailOf(detailOf(h)))), () => of(detailOf(item))));
+
+    it('shows every promotion until a month is picked, and again when it is cleared', () => {
+      expect(ids()).toEqual([1, 2, 3, 4, 5]);
+      component.setMonth('2026-11');
+      component.setMonth('');
+      expect(ids()).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    it('keeps promotions whose dates touch the month, both ends inclusive', () => {
+      component.setMonth('2026-12');
+      expect(ids()).toEqual([1, 2, 4]);
+      component.setMonth('2027-01');
+      expect(ids()).toEqual([1, 2, 3, 4, 5]);
+      component.setMonth('2027-02');
+      expect(ids()).toEqual([2, 3, 4]);
+      component.setMonth('2027-04');
+      expect(ids()).toEqual([]);
+    });
+
+    it('combines with the status filter', () => {
+      component.setMonth('2027-01');
+      component.setStatus('INACTIVE');
+      expect(ids()).toEqual([5]);
+    });
+  });
+
   it('pages a long tab and resets to the first page on a new search', () => {
     const many = Array.from({ length: PAGE_SIZE + 1 }, (_, i) => header(i + 100));
     create(many, () => of(many.map(h => listDetailOf(detailOf(h)))), () => of(detailOf(item)));
