@@ -10,6 +10,7 @@ import { resolvePromotionSource } from '../../../lib/crm-promotion/resolve-promo
 import {
   describePromotion, PromotionDescription, PromotionSection, promotionSection,
 } from '../../../lib/crm-promotion/describe-promotion';
+import { datesIntersect } from '../../../lib/crm-promotion/promotion-overlap';
 import { TPromotionDetail, TPromotionListDetail, TPromotionListItem } from '../../../types/crm-promotion.type';
 
 type SectionKey = PromotionSection | 'OTHER'
@@ -56,6 +57,7 @@ export class PromotionsComponent {
   private readonly router = inject(Router)
 
   readonly statusFilter = signal('')
+  readonly monthFilter = signal('')   // 'yyyy-MM' from <input type="month">, '' = every month
   readonly query = signal('')
   readonly activeSection = signal<SectionKey>('GOODS')
   private readonly page = signal(0)
@@ -63,16 +65,17 @@ export class PromotionsComponent {
   readonly mode = signal<DetailMode>('pending')
   private readonly details = signal<ReadonlyMap<number, TPromotionListDetail | null>>(new Map())
 
-  private readonly statusFiltered = computed(() => {
-    const list = this.service.allPromotions()
+  private readonly headerFiltered = computed(() => {
     const s = this.statusFilter()
-    return s ? list.filter(p => p.promotionStatus === s) : list
+    const m = this.monthFilter()
+    return this.service.allPromotions().filter(p =>
+      (!s || p.promotionStatus === s) && (!m || runsInMonth(p, m)))
   })
 
   readonly rows = computed<PromotionRow[]>(() => {
     const details = this.details()
     const q = this.query().trim().toLowerCase()
-    return this.statusFiltered()
+    return this.headerFiltered()
       .map((item): PromotionRow => {
         const detail = details.has(item.id) ? details.get(item.id) : undefined
         return {
@@ -149,6 +152,11 @@ export class PromotionsComponent {
     this.page.set(0)
   }
 
+  setMonth(value: string) {
+    this.monthFilter.set(value)
+    this.page.set(0)
+  }
+
   goToPage(page: number) {
     this.page.set(Math.max(0, Math.min(page, this.pageCount() - 1)))
   }
@@ -175,6 +183,12 @@ export class PromotionsComponent {
     if (badge === 'ซื้อครบยอด') return 'bg-success-subtle text-success-emphasis'
     return 'bg-secondary-subtle text-secondary-emphasis'
   }
+}
+
+// The campaign dates touch the month, so one running 15 Dec - 15 Jan is found under both.
+// Days compare as text, so '-31' is past the last day of every month.
+function runsInMonth(p: TPromotionListItem, month: string): boolean {
+  return datesIntersect(`${month}-01`, `${month}-31`, p.startdate, p.enddate)
 }
 
 // Name, deal, or any good the promotion names -- BU looks promotions up by product
