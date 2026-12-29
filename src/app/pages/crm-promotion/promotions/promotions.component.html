@@ -11,6 +11,18 @@
         [ngModel]="query()"
         (ngModelChange)="setQuery($event)"
       />
+      <label for="month-filter" class="mb-0 text-nowrap">เดือนที่มีโปร</label>
+      <input
+        id="month-filter"
+        type="month"
+        class="form-control form-control-sm"
+        style="width: auto"
+        [ngModel]="monthFilter()"
+        (ngModelChange)="setMonth($event)"
+      />
+      @if (monthFilter()) {
+        <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" (click)="setMonth('')">ทุกเดือน</button>
+      }
       <label for="status-filter" class="mb-0">สถานะ</label>
       <select
         id="status-filter"
