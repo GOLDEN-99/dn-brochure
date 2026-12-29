@@ -74,6 +74,16 @@ export function companiesLabel(visit: Pick<TVisit, 'carriesDn' | 'carriesHu'>): 
   return visit.carriesDn ? 'DN' : visit.carriesHu ? 'HU' : '-'
 }
 
+/** The API stores the word `supplier` as the reason when a supplier cancels their own booking; show Thai. */
+export function cancelReasonLabel(reason: string | null | undefined): string {
+  return reason === 'supplier' ? 'ยกเลิกโดยซัพพลายเออร์' : reason ?? ''
+}
+
+/** Who booked a visit, as staff read it; empty when an older API does not say. */
+export function bookedByLabel(createdBy: string | null | undefined): string {
+  return createdBy === 'SUPPLIER' ? 'ซัพพลายเออร์' : createdBy ?? ''
+}
+
 /** 75 → "1 ชม. 15 น."; null → "-". */
 export function minutesLabel(minutes: number | null | undefined): string {
   if (minutes === null || minutes === undefined) return '-'

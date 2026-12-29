@@ -1,6 +1,6 @@
 import { TReceivingBoard, TVisit } from '../types/receiving.type';
 import { VISIT_STATUS_LABEL } from './po-booking.util';
-import { companiesLabel, GATE_TYPE_LABEL, preferredGateTypeOf, SIZE_LABEL } from './receiving.util';
+import { bookedByLabel, cancelReasonLabel, companiesLabel, GATE_TYPE_LABEL, preferredGateTypeOf, SIZE_LABEL } from './receiving.util';
 import { clockLabel, editedMarker } from './release-time.util';
 import { orderRefLabel } from './supplier-booking.util';
 
@@ -70,13 +70,13 @@ export function buildPrintRows(board: TReceivingBoard): TPrintRow[] {
     billCount: v.billCount,
     sizeLabel: SIZE_LABEL[v.sizeClass],
     gateTypeLabel: GATE_TYPE_LABEL[preferredGateTypeOf(v)],
-    bookedBy: v.source === 'WALK_IN' || !v.createdBy ? '' : v.createdBy === 'SUPPLIER' ? 'ซัพพลายเออร์' : v.createdBy,
+    bookedBy: v.source === 'WALK_IN' ? '' : bookedByLabel(v.createdBy),
     phone: v.driverPhone ?? '',
     arrivedAt: clockLabel(v.arrivedAt),
     gateName: v.gateName ?? '',
     finishedAt: clockLabel(v.finishedAt),
     editedMarker: editedMarker(v),
     status: VISIT_STATUS_LABEL[v.status],
-    cancelReason: v.status === 'CANCELLED' ? v.cancelReason ?? '' : '',
+    cancelReason: v.status === 'CANCELLED' ? cancelReasonLabel(v.cancelReason) : '',
   }))
 }

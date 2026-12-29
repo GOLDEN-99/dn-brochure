@@ -67,6 +67,15 @@ describe('buildPrintRows', () => {
     expect(row.phone).toBe('081-234-5678')
   })
 
+  it('prints a supplier cancellation in Thai and any other reason unchanged', () => {
+    const rows = buildPrintRows(board({ cancelled: [
+      visit(1, { status: 'CANCELLED', cancelReason: 'supplier' }),
+      visit(2, { status: 'CANCELLED', cancelReason: 'ผู้จำหน่ายเลื่อนส่ง' }),
+    ] }))
+
+    expect(rows.map(r => r.cancelReason)).toEqual(['ยกเลิกโดยซัพพลายเออร์', 'ผู้จำหน่ายเลื่อนส่ง'])
+  })
+
   it('is empty for a day with no trucks', () => {
     expect(buildPrintRows(board())).toEqual([])
   })

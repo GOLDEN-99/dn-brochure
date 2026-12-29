@@ -46,6 +46,7 @@ src/app/inbound-outbound/
     ├── libs/open-days.util.ts          Date steps and the closed weekdays: is it closed, next open day, texts (pure, tested)
     ├── libs/release-time.util.ts        Typed release time: request string, client check, edited marker (pure, tested)
     ├── libs/print-list.util.ts          Board of any day -> printed rows (pure, tested)
+    ├── libs/left-over.util.ts           Visits left from earlier days -> one list of rows by what staff can do (pure, tested)
     ├── libs/supplier-booking.util.ts    Page-state mapping, baht parsing, extra-PO cleaning and paste (tested)
     ├── libs/field-limits.ts             API length limits of the free-text fields, note counter
     ├── libs/po-email.util.ts            PO e-mail filter <-> URL query <-> API params, Thai labels (pure, tested)
@@ -102,16 +103,22 @@ the same body for a DONE truck; visits carry `finishEditedBy` / `finishEditedAt`
 - A visit with `finishEditedBy` shows `editedMarker` beside its release time, on the done list and the printed sheet.
 - An API without these fields ignores the body of `finish` and stamps its own time, and has no `finish-time`: deploy the API first.
 
-## Trucks left from earlier days
+## Left from an earlier day
 
-`board.leftOpen` (optional; missing = `[]`) holds visits of earlier days still UNLOADING, oldest first. They are in no other
-list and no count. When not empty, a red section above the queue (both views) lists them.
+A visit that did not finish on its own day. `board.leftOpen` holds those still UNLOADING (oldest first), `board.leftPending` those
+still WAITING or BOOKED (31-day lookback, by visit date, WAITING first). Both are optional (missing = `[]`), and neither is in
+another list or count. When either has rows, a red section above the queue (both views) lists them.
 
-- **No one-press release there**: it would store today's time for a truck that left on an earlier day.
-- "ระบุเวลาออก" opens the same editor as `releaseEarlier`: date (default the visit's date, min the day of the call, max today) and
+- **One list** (`buildLeftRows`, `left-over.util.ts`): `TLeftRow` is `{ kind: 'unloading' | 'waiting' | 'booked', visit }`, the kind being
+  what staff can do. `LEFT_KIND` holds each kind's heading, button label, expected status and reason; groups show in that order.
+- **Unloading: no one-press release there**, it would store today's time for a truck that left on an earlier day.
+  "ระบุเวลาออก" opens the same editor as `releaseEarlier`: date (default the visit's date, min the day of the call, max today) and
   time (empty, so staff must type it). It posts to the same `finish`.
 - `checkReleaseTime(visit, time, now, date)` covers both cases; a refusal names the call's dd/MM when it was on an earlier day.
-- The printed queue and the timeline do not include them.
+- **Waiting and booked: close it**, so the PO can be booked again. It is the queue's two-step `cancel` (`expectedStatus` = the row's
+  status) with a fixed reason carrying the staff code (`ค้างจากวันก่อน: … (<code>)`); with no employee nothing is sent. A truck
+  still at the warehouse is checked in again today.
+- The printed queue and the timeline do not include any of them.
 
 ## The printed queue
 
@@ -123,6 +130,8 @@ list and no count. When not empty, a red section above the queue (both views) li
 - Columns: คิว, ช่วงเวลา, ผู้ส่งสินค้า / ใบสั่งซื้อ / หมายเหตุ, บิล / ขนาด / ประตูแนะนำ, จองโดย, เบอร์โทร (`driverPhone`), มาถึง, ประตู, ออก, สถานะ.
 - "พิมพ์เมื่อ" is stamped on `beforeprint` (button and Ctrl+P); "ข้อมูล ณ" is the board's `serverNow`, so a reprint of a page left
   open shows its data is old. The page does not refresh itself.
+- A supplier's own cancellation is stored as the reason `supplier`; `cancelReasonLabel` shows it as ยกเลิกโดยซัพพลายเออร์.
+  Every other reason prints as stored. Use that helper wherever a `cancelReason` is displayed.
 - The sheet header sits in `thead` so it repeats on every page. Screen-only controls use `d-print-none`; `@page` is A4 landscape.
 
 ## Refusals from the API

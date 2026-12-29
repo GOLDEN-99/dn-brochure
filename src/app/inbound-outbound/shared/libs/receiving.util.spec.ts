@@ -14,6 +14,7 @@ import {
   freeGates,
   minutesLabel,
   parseBillCount,
+  cancelReasonLabel,
 } from './receiving.util';
 
 const SETTINGS: TReceivingSettings = {
@@ -190,5 +191,19 @@ describe('buildTimeline', () => {
   it('has no now-line when the board is not today', () => {
     const t = buildTimeline(dayBoard({ visitDate: '2026-11-24' }), WINDOWS)
     expect(t.nowPct).toBeNull()
+  })
+})
+
+describe('cancelReasonLabel', () => {
+  it('shows the supplier marker in Thai', () => {
+    expect(cancelReasonLabel('supplier')).toBe('ยกเลิกโดยซัพพลายเออร์')
+  })
+
+  it('leaves any other reason as written', () => {
+    for (const reason of ['เลื่อนส่ง', 'Supplier', 'supplier cancelled']) expect(cancelReasonLabel(reason)).toBe(reason)
+  })
+
+  it('is empty when there is no reason', () => {
+    for (const reason of [null, undefined, '']) expect(cancelReasonLabel(reason)).toBe('')
   })
 })
