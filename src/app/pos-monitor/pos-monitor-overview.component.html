@@ -17,7 +17,7 @@
             }
           </div>
           @if (info[c.key].tab; as tab) {
-            <button type="button" class="btn btn-sm btn-outline-primary" (click)="openTab.emit(tab)">ดูรายการ</button>
+            <a [routerLink]="['..', tab]" queryParamsHandling="preserve" class="btn btn-sm btn-outline-primary">ดูรายการ</a>
           } @else if (c.key === 'TILL') {
             <a routerLink="/pos-terminal" class="btn btn-sm btn-outline-primary">ไปหน้ายืนยันเครื่อง</a>
           }

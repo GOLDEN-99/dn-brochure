@@ -6,7 +6,7 @@
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
     <h2 class="h5 m-0">ใบโอนระหว่างสาขา</h2>
     <div class="form-check form-switch m-0">
-      <input class="form-check-input" type="checkbox" role="switch" id="transfers-all" [checked]="showAll()" (change)="showAll.set($any($event.target).checked)" />
+      <input class="form-check-input" type="checkbox" role="switch" id="transfers-all" [checked]="showAll()" (change)="setShowAll($any($event.target).checked)" />
       <label class="form-check-label small" for="transfers-all">แสดงใบที่เรียบร้อยแล้วด้วย ({{ data.length - open().length | number }})</label>
     </div>
   </div>

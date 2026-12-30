@@ -5,6 +5,7 @@ export type TPosMonitorCheckKey =
 
 export type TPosMonitorState = 'OK' | 'WARN' | 'PROBLEM' | 'UNKNOWN' | 'FIXED' | 'NOT_STARTED'
 export type TPosMonitorProgram = 'DrugPOSApp' | 'DrugFront'
+/** Also the last part of the address, so renaming one breaks links people have shared. */
 export type TPosMonitorTab = 'overview' | 'usage' | 'lots' | 'receipt' | 'transfer' | 'close'
 
 /** What every request carries. A new object, even with the same values, loads again. */

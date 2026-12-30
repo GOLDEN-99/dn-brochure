@@ -29,10 +29,10 @@
 
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
       <h2 class="h5 m-0">สินค้าที่ล็อตไม่ตรงสต๊อก</h2>
-      <select class="form-select form-select-sm w-auto" aria-label="แผน" (change)="plan.set($any($event.target).value)">
-        <option value="">ทุกรายการ</option>
-        <option value="REVIEW">ต้องตรวจเอง</option>
-        <option value="FIX">แก้ตามแผนได้</option>
+      <select class="form-select form-select-sm w-auto" aria-label="แผน" (change)="setPlan($any($event.target).value)">
+        <option value="" [selected]="!plan()">ทุกรายการ</option>
+        <option value="REVIEW" [selected]="plan() === 'REVIEW'">ต้องตรวจเอง</option>
+        <option value="FIX" [selected]="plan() === 'FIX'">แก้ตามแผนได้</option>
       </select>
     </div>
     @if (goods().length) {

@@ -1,14 +1,19 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Location } from '@angular/common';
+import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { By } from '@angular/platform-browser';
+import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { of, Subject, throwError } from 'rxjs';
 import { OtherIncomeEmplAuthService } from '../other-income/shared/services/other-income-empl-auth.service';
 import { PosMonitorPageComponent } from './pos-monitor-page.component';
+import { POS_MONITOR_ROUTES } from './pos-monitor.route';
 import { PosMonitorService } from './pos-monitor.service';
 import {
   TPosMonitorAppUsage, TPosMonitorBranch, TPosMonitorCheck, TPosMonitorClose, TPosMonitorLots, TPosMonitorReceipt, TPosMonitorSummary, TPosMonitorTransfer,
 } from './pos-monitor.types';
+import { defaultRange } from './pos-monitor.util';
 
 const D19 = '2026-12-19T00:00:00', D20 = '2026-12-20T00:00:00'
 const branch = (branchCode: string, zoneCode: string | null = '1', zoneName: string | null = 'TEAM A'): TPosMonitorBranch =>
@@ -51,7 +56,7 @@ const close: TPosMonitorClose = {
 }
 
 describe('PosMonitorPageComponent', () => {
-  let fixture: ComponentFixture<PosMonitorPageComponent>
+  let harness: RouterTestingHarness
   let component: PosMonitorPageComponent
   let service: jasmine.SpyObj<PosMonitorService>
 
@@ -67,124 +72,138 @@ describe('PosMonitorPageComponent', () => {
     service.members.and.returnValue(of([]))
     service.sends.and.returnValue(of({ crm: { sent: 4, pending: 0, failed: 0, rows: [] }, etax: { sent: 0, pending: 0, failed: 0, rows: [] } }))
     await TestBed.configureTestingModule({
-      imports: [PosMonitorPageComponent],
       providers: [
-        provideRouter([]),
+        provideRouter(POS_MONITOR_ROUTES, withComponentInputBinding()),
         { provide: PosMonitorService, useValue: service },
-        { provide: OtherIncomeEmplAuthService, useValue: { employee: signal({ emplCode: '4065', emplName: 'ไอที' }) } },
+        { provide: OtherIncomeEmplAuthService, useValue: {
+          employee: signal({ emplCode: '4065', emplName: 'ไอที' }), checked: signal(true),
+          resolveEmplCode: (code: string | null) => code ?? '4065', loadEmployee: () => of(null),
+        } },
       ],
     }).compileComponents()
   })
 
-  const create = () => {
-    fixture = TestBed.createComponent(PosMonitorPageComponent)
-    component = fixture.componentInstance
-    fixture.detectChanges()
-    fixture.detectChanges()
+  const settle = async () => {
+    await harness.fixture.whenStable()
+    harness.detectChanges()
+    await harness.fixture.whenStable()
+    harness.detectChanges()
   }
-  const text = () => (fixture.nativeElement as HTMLElement).textContent ?? ''
-  const click = (label: string) => {
-    const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find(b => b.textContent?.trim() === label)
-    if (!button) throw new Error(`no button "${label}"`)
-    button.click()
-    fixture.detectChanges()
-    fixture.detectChanges()
+  const create = async (url = '/pos-monitor?emplCode=4065') => {
+    harness = await RouterTestingHarness.create()
+    await harness.navigateByUrl(url)
+    await settle()
+    component = harness.fixture.debugElement.query(By.directive(PosMonitorPageComponent)).componentInstance
   }
+  const el = () => harness.fixture.nativeElement as HTMLElement
+  const text = () => el().textContent ?? ''
+  const click = async (label: string) => {
+    const target = [...el().querySelectorAll<HTMLElement>('button, a')].find(b => b.textContent?.trim() === label)
+    if (!target) throw new Error(`no button or link "${label}"`)
+    target.click()
+    await settle()
+  }
+  const address = () => {
+    const [path, query] = TestBed.inject(Location).path().split('?')
+    return { path, query: Object.fromEntries(new URLSearchParams(query)) }
+  }
+  const link = '/pos-monitor/usage?branch=192&from=2026-12-14&to=2026-12-20'
 
-  it('checks the first pilot branch with the signed-in employee', () => {
-    create()
+  it('checks the first pilot branch with the signed-in employee', async () => {
+    await create()
     expect(service.branches).toHaveBeenCalledOnceWith('4065')
     expect(service.summary).toHaveBeenCalledOnceWith(jasmine.objectContaining({ emplCode: '4065', branchCode: '191' }))
     expect(text()).toContain('ไม่มีเรื่องค้าง')
   })
 
-  it('groups the branch picker by zone and opens the first branch shown', () => {
+  it('groups the branch picker by zone and opens the first branch shown', async () => {
     service.branches.and.returnValue(of([branch('10', null, null), branch('116', '10', 'TEAM J'), branch('191', '2', 'TEAM B'), branch('192', '2', 'TEAM B')]))
-    create()
-    const groups = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLOptGroupElement>('select[aria-label="สาขา"] optgroup')]
+    await create()
+    const groups = [...el().querySelectorAll<HTMLOptGroupElement>('select[aria-label="สาขา"] optgroup')]
     expect(groups.map(g => [g.label, ...[...g.querySelectorAll('option')].map(o => o.value)]))
       .toEqual([['TEAM B', '191', '192'], ['TEAM J', '116'], ['ไม่ระบุเขต', '10']])
-    expect((fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('select[aria-label="สาขา"]')!.value).toBe('191')
+    expect(el().querySelector<HTMLSelectElement>('select[aria-label="สาขา"]')!.value).toBe('191')
     expect(text()).toContain('เขต TEAM B')
   })
 
-  it('tells an employee with no pilot branch in their zones so', () => {
+  it('tells an employee with no pilot branch in their zones so', async () => {
     service.branches.and.returnValue(of([]))
-    create()
+    await create()
     expect(text()).toContain('ไม่มีสาขาที่ใช้ DrugPOS ในเขตที่คุณดูแล')
+    expect(address().query).toEqual(defaultRange())
     expect(service.summary).not.toHaveBeenCalled()
   })
 
-  it('lists an open problem with its next step and opens its tab', () => {
+  it('lists an open problem with its next step and opens its tab', async () => {
     service.summary.and.returnValue(of(summary(check({ state: 'PROBLEM', openCount: 5, message: 'ขายผ่าน DrugFront 5 บิล' }))))
-    create()
+    await create()
     expect(text()).toContain('ขายผ่าน DrugFront 5 บิล')
     expect(text()).toContain('ทำต่อ:')
-    click('ดูรายการ')
+    await click('ดูรายการ')
     expect(component.tab()).toBe('usage')
     expect(service.appUsage).toHaveBeenCalled()
   })
 
-  it('never calls a branch clear when a check could not run', () => {
+  it('never calls a branch clear when a check could not run', async () => {
     service.summary.and.returnValue(of(summary(check({}), check({ key: 'LOT_GAP', state: 'UNKNOWN', message: 'ตรวจไม่สำเร็จ', days: [] }))))
-    create()
+    await create()
     expect(text()).not.toContain('ไม่มีเรื่องค้าง')
     expect(text()).toContain('ตรวจไม่ได้')
   })
 
-  it('shows the refusal instead of an empty page', () => {
+  it('shows the refusal instead of an empty page', async () => {
     service.branches.and.returnValue(throwError(() => new HttpErrorResponse({ status: 403, error: { message: 'ไม่มีสิทธิ์ดูหน้าติดตาม POS' } })))
-    create()
+    await create()
     expect(text()).toContain('ไม่มีสิทธิ์ดูหน้าติดตาม POS')
     expect(service.summary).not.toHaveBeenCalled()
   })
 
-  it('does not load a range the API would refuse', () => {
-    create()
+  it('does not load a range the API would refuse', async () => {
+    await create()
     component.from.set('2026-12-20')
     component.to.set('2026-12-01')
     component.apply()
-    fixture.detectChanges()
+    await settle()
     expect(service.summary).toHaveBeenCalledTimes(1)
     expect(text()).toContain('วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด')
   })
 
-  it('drops the answer for the branch that was left', () => {
+  it('drops the answer for the branch that was left', async () => {
     const slow = new Subject<TPosMonitorSummary>()
     service.summary.and.callFake(s => s.branchCode === '191' ? slow : of(summary(check({ state: 'WARN', message: 'ของสาขา 192' }))))
-    create()
+    await create()
     component.selectBranch('192')
-    fixture.detectChanges()
+    await settle()
     slow.next(summary(check({ state: 'PROBLEM', message: 'ของสาขา 191' })))
-    fixture.detectChanges()
+    await settle()
     expect(text()).toContain('ของสาขา 192')
     expect(text()).not.toContain('ของสาขา 191')
   })
 
-  it('opens program use on the last day that used DrugFront', () => {
-    create()
-    click('ใช้ 2 โปรแกรม')
+  it('opens program use on the last day that used DrugFront', async () => {
+    await create()
+    await click('ใช้ 2 โปรแกรม')
     expect(text()).toContain('ช่วงเวลาของวันที่ 19/12/2026')
     expect(text()).toContain('13:00–13:20')
     expect(text()).toContain('22, 33')
   })
 
-  it('filters goods by plan and offers no fix button', () => {
-    create()
-    click('สต๊อกกับล็อต')
-    const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('select[aria-label="แผน"]')!
+  it('filters goods by plan and offers no fix button', async () => {
+    await create()
+    await click('สต๊อกกับล็อต')
+    const select = el().querySelector<HTMLSelectElement>('select[aria-label="แผน"]')!
     select.value = 'FIX'
     select.dispatchEvent(new Event('change'))
-    fixture.detectChanges()
+    await settle()
     expect(text()).toContain('G-FIX')
     expect(text()).not.toContain('G-REVIEW')
     expect(text()).toContain('แสดงแผนเท่านั้น')
   })
 
-  it('lists DrugFront receipts waiting for lots, with their goods and the next step', () => {
+  it('lists DrugFront receipts waiting for lots, with their goods and the next step', async () => {
     service.summary.and.returnValue(of(summary(check({ key: 'RECEIPT', state: 'PROBLEM', openCount: 1, message: 'รอระบุล็อต 1 ใบ' }))))
-    create()
-    click('ดูรายการ')
+    await create()
+    await click('ดูรายการ')
     expect(component.tab()).toBe('receipt')
     expect(text()).toContain('432962')
     expect(text()).toContain('27/12/2026 10:30')
@@ -193,48 +212,118 @@ describe('PosMonitorPageComponent', () => {
     expect(text()).toContain('หน้ารับสินค้าของ DrugPOS')
   })
 
-  it('says so when no receipt waits, and never when the list could not load', () => {
+  it('says so when no receipt waits, and never when the list could not load', async () => {
     service.receipts.and.returnValue(of([]))
-    create()
-    click('รับสินค้า')
+    await create()
+    await click('รับสินค้า')
     expect(text()).toContain('ไม่มีใบรับจาก DrugFront ที่รอระบุล็อต')
     service.receipts.and.returnValue(throwError(() => new HttpErrorResponse({ status: 503, error: { message: 'ฐานข้อมูลตอบช้า' } })))
     component.apply()
-    fixture.detectChanges()
-    fixture.detectChanges()
+    await settle()
     expect(text()).toContain('ฐานข้อมูลตอบช้า')
     expect(text()).not.toContain('ไม่มีใบรับจาก DrugFront ที่รอระบุล็อต')
   })
 
-  it('lists open transfers with the next step, and finished ones only on request', () => {
+  it('lists open transfers with the next step, and finished ones only on request', async () => {
     service.summary.and.returnValue(of(summary(check({ key: 'TRANSFER', state: 'PROBLEM', openCount: 1, message: 'ใบโอนค้าง' }))))
-    create()
-    click('ดูรายการ')
+    await create()
+    await click('ดูรายการ')
     expect(component.tab()).toBe('transfer')
     expect(text()).toContain('RQ65')
     expect(text()).toContain('ส่งไป 182')
     expect(text()).toContain('ไม่มีล็อต 2')
     expect(text()).toContain('ให้ IT ตัดล็อตตามใบโอน')
     expect(text()).not.toContain('RQ70')
-    ;(fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#transfers-all')!.click()
-    fixture.detectChanges()
+    ;el().querySelector<HTMLInputElement>('#transfers-all')!.click()
+    await settle()
     expect(text()).toContain('RQ70')
   })
 
-  it('still opens when a newer API sends a check it does not know', () => {
+  it('still opens when a newer API sends a check it does not know', async () => {
     service.summary.and.returnValue(of(summary(check({}), check({ key: 'NEW' as TPosMonitorCheck['key'], state: 'PROBLEM', message: 'ใหม่' }))))
-    create()
+    await create()
     expect(text()).toContain('ผลตรวจรายวัน')
     expect(text()).not.toContain('ใหม่')
   })
 
-  it('explains a return above the cap, and one failing part leaves the others', () => {
+  it('explains a return above the cap, and one failing part leaves the others', async () => {
     service.members.and.returnValue(throwError(() => new HttpErrorResponse({ status: 503, error: { message: 'ฐานข้อมูลตอบช้า' } })))
-    create()
-    click('ปิดยอดและส่งข้อมูล')
+    await create()
+    await click('ปิดยอดและส่งข้อมูล')
     expect(text()).toContain('+1,096.00')
     expect(text()).toContain('S2')
     expect(text()).toContain('ฐานข้อมูลตอบช้า')
     expect(text()).toContain('ส่งแล้ว 4')
+  })
+
+  it('writes what it shows into the address, and leaves emplCode out', async () => {
+    await create()
+    expect(address()).toEqual({ path: '/pos-monitor/overview', query: { branch: '191', ...defaultRange() } })
+    expect(service.summary).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens a shared link on its tab, branch, dates and day', async () => {
+    await create(`${link}&day=2026-12-20`)
+    expect(component.tab()).toBe('usage')
+    expect(service.appUsage).toHaveBeenCalledOnceWith({ emplCode: '4065', branchCode: '192', from: '2026-12-14', to: '2026-12-20' })
+    expect(text()).toContain('ช่วงเวลาของวันที่ 20/12/2026')
+    expect(el().querySelector<HTMLSelectElement>('select[aria-label="สาขา"]')!.value).toBe('192')
+  })
+
+  it('opens shared filters of the lots and transfer tabs', async () => {
+    await create('/pos-monitor/lots?branch=191&plan=FIX')
+    expect(text()).not.toContain('G-REVIEW')
+    expect(el().querySelector<HTMLSelectElement>('select[aria-label="แผน"]')!.value).toBe('FIX')
+    await harness.navigateByUrl('/pos-monitor/transfer?branch=191&all=1')
+    await settle()
+    expect(text()).toContain('RQ70')
+  })
+
+  it('keeps branch and dates between tabs, and drops the filter of the tab that was left', async () => {
+    await create(link)
+    ;[...el().querySelectorAll('button')].filter(b => b.textContent?.trim() === 'ดูช่วงเวลา')[1].click()
+    await settle()
+    expect(address().query['day']).toBe('2026-12-20')
+    expect(service.appUsage).toHaveBeenCalledTimes(1)
+    await click('ปิดยอดและส่งข้อมูล')
+    expect(address()).toEqual({ path: '/pos-monitor/close', query: { branch: '192', from: '2026-12-14', to: '2026-12-20' } })
+    expect(service.branches).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes back to the branch before', async () => {
+    await create(link)
+    TestBed.inject(Router).setUpLocationChangeListener()
+    component.selectBranch('191')
+    await settle()
+    expect(address().query['branch']).toBe('191')
+    TestBed.inject(Location).back()
+    await new Promise(done => setTimeout(done, 20)) // the router answers popstate in a timeout
+    await settle()
+    expect(address().query['branch']).toBe('192')
+    expect(service.appUsage.calls.mostRecent().args[0].branchCode).toBe('192')
+    expect(el().querySelector<HTMLSelectElement>('select[aria-label="สาขา"]')!.value).toBe('192')
+  })
+
+  it('loads again when nothing changed', async () => {
+    await create(link)
+    await click('โหลด')
+    expect(service.appUsage).toHaveBeenCalledTimes(2)
+  })
+
+  it('names a linked branch the employee cannot see instead of showing another', async () => {
+    await create('/pos-monitor/usage?branch=999&from=2026-12-14&to=2026-12-20')
+    expect(text()).toContain('ลิงก์นี้เป็นของสาขา 999')
+    expect(service.appUsage).not.toHaveBeenCalled()
+    component.selectBranch('191')
+    await settle()
+    expect(text()).not.toContain('ลิงก์นี้เป็นของสาขา')
+    expect(service.appUsage).toHaveBeenCalledTimes(1)
+  })
+
+  it('loads nothing for dates broken in the link, and opens the overview for an unknown tab', async () => {
+    await create('/pos-monitor/nope?branch=191&from=2026-12-xx&to=2026-12-20')
+    expect(component.tab()).toBe('overview')
+    expect(text()).toContain('วันที่ไม่ถูกต้อง')
+    expect(service.summary).not.toHaveBeenCalled()
   })
 })
