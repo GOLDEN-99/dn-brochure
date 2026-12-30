@@ -47,6 +47,7 @@
                 <th class="text-end">ต่าง</th>
                 <th class="text-end">ขายผ่าน DrugFront</th>
                 <th class="text-end">ใบโอนไม่มีล็อต</th>
+                <th class="text-end">ปรับสต๊อก / คืน HQ ไม่มีล็อต</th>
                 <th>แผน</th>
               </tr>
             </thead>
@@ -64,6 +65,13 @@
                   <td class="text-end">
                     {{ g.transferUnits ?? 0 | number }}
                     @for (d of g.transferDocs; track d) { <div class="small text-muted font-monospace">{{ d }}</div> }
+                  </td>
+                  <td class="text-end">
+                    {{ g.stockUnits ?? 0 | number }}
+                    @for (d of g.stockDocs; track $index) {
+                      <div class="small text-muted text-nowrap">{{ d.workType === 'ADJ' ? 'ปรับสต๊อก' : 'คืน HQ' }} <span class="font-monospace">{{ d.docNumb }}</span></div>
+                      <div class="small text-muted text-nowrap">{{ d.at | date: 'dd/MM/yyyy HH:mm' }}{{ d.by ? ' ' + d.by : '' }}</div>
+                    }
                   </td>
                   <td>
                     <span class="badge" [class]="g.plan === 'FIX' ? 'text-bg-primary' : 'text-bg-warning'">{{ g.plan === 'FIX' ? 'แก้ได้' : 'ต้องตรวจเอง' }}</span>
@@ -89,7 +97,7 @@
               <tr>
                 <th>การ์ด ClickUp</th>
                 <th>รันระหว่าง</th>
-                <th class="text-end">บิล</th>
+                <th class="text-end">เอกสาร</th>
                 <th class="text-end">สินค้า</th>
                 <th class="text-end">ชิ้น</th>
               </tr>

@@ -65,6 +65,16 @@ export type TPosMonitorRun = {
 
 export type TPosMonitorAppUsage = { startedAt: string | null; days: TPosMonitorUsageDay[]; runs: TPosMonitorRun[] }
 
+/** A stock adjustment (ADJ) or DrugFront return to HQ (RET) that moved stock but no lot. */
+export type TPosMonitorStockDoc = {
+  docNumb: string
+  workType: 'ADJ' | 'RET'
+  at: string
+  by: string | null
+  /** negative = out */
+  stockChange: number
+}
+
 export type TPosMonitorLotGood = {
   goodCode: string
   goodName: string | null
@@ -76,6 +86,9 @@ export type TPosMonitorLotGood = {
   /** What transfers with no lot add to the gap: out is positive, in is negative. Absent from an API older than /transfers. */
   transferUnits?: number
   transferDocs?: string[]
+  /** What stock adjustments and DrugFront returns to HQ add to the gap, same sign. Absent from an API older than stockDocs. */
+  stockUnits?: number
+  stockDocs?: TPosMonitorStockDoc[]
   plan: 'FIX' | 'REVIEW'
   reason: string
 }
