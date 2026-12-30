@@ -1,5 +1,5 @@
 import { Route } from '@angular/router';
-import { PurchaseLayoutComponent, QUOTA_ITEM_TOKEN, TAB_TOKEN } from '../layout/other-income/purchase-layout/purchase-layout.component';
+import { PurchaseLayoutComponent, QUOTA_ITEM_TOKEN, TAB_TOKEN } from '../layout/purchase-layout/purchase-layout.component';
 import { handleLazyLoadError, lazyLoadWithRetry } from '../utils/lazy-load-error-handler';
 
 export const QUOTA_ITEM_ROUTES: Route[] = [

@@ -10,7 +10,7 @@ import { CompType } from '../../shared/libs/other-income-schema';
 export class OtherIncomeSearchProductService {
 
   private readonly api = inject(ApiService)
-  private readonly url = `${environment.oi}/other-income/product`
+  private readonly url = `${environment.oi}/v2/master/products`
 
   dnCompCode = signal('')
   private readonly dnCompCode$ = toObservable(this.dnCompCode)

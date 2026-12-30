@@ -4,7 +4,7 @@ import { ApiService } from '../api/api.service';
 import { BehaviorSubject, catchError, combineLatest, debounceTime, distinctUntilChanged, filter, map, of, switchMap } from 'rxjs';
 import { getOrElse } from '../../lib/utli';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { TOIComp } from '../other-income/company.service';
+import { TSupplierComp } from '../../types/ibob-supplier.type';
 
 @Injectable({
   providedIn: 'root'
@@ -41,7 +41,7 @@ export class IbobCompService {
     .pipe(
       filter(([compType]) => compType !== ''),
       map(([compType, groupCode, term]) => ({ compType, groupCode, term })),
-      switchMap(({ compType, groupCode, term }) => this.api.get<TOIComp[]>(`${this.baseUrl}/${compType}`, { params: { groupCode, term } }))
+      switchMap(({ compType, groupCode, term }) => this.api.get<TSupplierComp[]>(`${this.baseUrl}/${compType}`, { params: { groupCode, term } }))
     )
   setCompType(compType: string) {
     this.compType$.next(compType)

@@ -6,8 +6,8 @@ import {
   TItemPriceLine,
 } from './item-price-import.types';
 
-// Module-scoped copy of the BatchExcelService pattern (lazy xlsx + zod). Deliberately not
-// imported from service/other-income -- see the "shared UI trap" in the module CLAUDE.md.
+// Module-scoped lazy xlsx + zod parser, kept inside the module on purpose -- see the
+// "shared UI trap" in the module CLAUDE.md.
 const xlsxPromise = import('xlsx');
 
 // ============ Column aliases ============
