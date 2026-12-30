@@ -270,6 +270,19 @@ describe('PosMonitorPageComponent', () => {
     expect(el().querySelector<HTMLSelectElement>('select[aria-label="สาขา"]')!.value).toBe('192')
   })
 
+  it('names the stock adjustment and the return behind a lot gap, with time and person', async () => {
+    service.lots.and.returnValue(of({ ...lots, goods: [
+      { ...lots.goods[0], goodCode: 'G-ADJ', stockUnits: 9, stockDocs: [{ docNumb: '191-000005', workType: 'ADJ', at: '2026-12-30T15:30:00', by: 'ผู้ปรับ', stockChange: -9 }] },
+      { ...lots.goods[0], goodCode: 'G-RET', stockUnits: 1, stockDocs: [{ docNumb: '191-000019', workType: 'RET', at: '2026-12-29T10:05:00', by: null, stockChange: -1 }] },
+    ] }))
+    await create('/pos-monitor/lots?branch=191')
+    const row = (good: string) => [...el().querySelectorAll('tbody tr')].find(r => r.textContent?.includes(good))?.textContent ?? ''
+    expect(row('G-ADJ')).toContain('ปรับสต๊อก 191-000005')
+    expect(row('G-ADJ')).toContain('30/12/2026 15:30 ผู้ปรับ')
+    expect(row('G-RET')).toContain('คืน HQ 191-000019')
+    expect(row('G-RET')).toContain('29/12/2026 10:05')
+  })
+
   it('opens shared filters of the lots and transfer tabs', async () => {
     await create('/pos-monitor/lots?branch=191&plan=FIX')
     expect(text()).not.toContain('G-REVIEW')
