@@ -1,0 +1,17 @@
+// Wide enough to read, never wider than the screen: the panel sits in a table cell that may scroll sideways
+// on a phone, so it sticks to the left edge of the viewport and the page itself never scrolls sideways.
+.po-booking {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: min(44rem, calc(100vw - 2rem));
+  font-size: 14px;
+}
+
+.po-booking__window {
+  min-height: 2.75rem;
+}
+
+.po-booking__extra > select {
+  max-width: 6rem;
+}

@@ -257,6 +257,25 @@ export type TPromotionQuery = {
 // which is all a list row shows (branch lists were ~60% of the payload; CRM-PROMOTIONS.md §7b)
 export type TPromotionListDetail = Omit<TPromotionDetail, 'branches'> & { branchCount: number }
 
+// GET /crm/promotions/page: filtered, counted and paged by the API
+export type TPromotionPageQuery = {
+    status?: string
+    activeFrom?: string     // yyyy-MM-dd; keeps promotions running on any day of activeFrom..activeTo
+    activeTo?: string
+    search?: string         // promotion name, or a good's name, code or barcode
+    section?: string
+    page?: number
+    pageSize?: number
+}
+
+export type TPromotionPage = {
+    items: TPromotionListDetail[]
+    page: number
+    pageSize: number
+    total: number                       // rows in the requested section
+    sections: Record<string, number>    // rows in every section under the same filters
+}
+
 export type TPromotionDetail = {
     id: number
     promotionName: string

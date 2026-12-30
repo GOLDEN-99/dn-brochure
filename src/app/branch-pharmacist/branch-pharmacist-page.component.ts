@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { OtherIncomeEmplAuthService } from '../other-income/shared/services/other-income-empl-auth.service';
 import { ToastService } from '../service/toast/toast.service';
@@ -26,7 +27,7 @@ type TBusy = 'licence' | 'assign' | 'end' | null
  */
 @Component({
   selector: 'app-branch-pharmacist-page',
-  imports: [DatePipe],
+  imports: [DatePipe, RouterLink],
   templateUrl: './branch-pharmacist-page.component.html',
   styleUrl: './branch-pharmacist-page.component.scss',
 })

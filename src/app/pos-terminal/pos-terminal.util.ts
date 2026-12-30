@@ -7,6 +7,7 @@ import {
   DRUGFRONT_APPROVED,
   NOTE_MAX_LENGTH,
   POS_NUMBER_MAX_LENGTH,
+  REJECT_REASON_MAX_LENGTH,
   TPosTerminal,
   TPosTerminalConfirmRequest,
   TPosTerminalState,
@@ -93,6 +94,16 @@ export function validateConfirm(id: number, draft: TConfirmDraft): TConfirmValid
       ...(v.note ? { note: v.note } : {}),
     },
   }
+}
+
+// ── reject ──
+
+/** Thai message when the reject reason is unusable, null when it passes (the server checks the same). */
+export function validateRejectReason(reason: string): string | null {
+  const r = reason.trim()
+  if (!r) return 'กรอกเหตุผลที่ปฏิเสธ เพื่อแจ้งสาขาให้แก้ไขแล้วส่งคำขอใหม่'
+  if (r.length > REJECT_REASON_MAX_LENGTH) return `เหตุผลไม่เกิน ${REJECT_REASON_MAX_LENGTH} ตัวอักษร`
+  return null
 }
 
 // ── findings filter ──

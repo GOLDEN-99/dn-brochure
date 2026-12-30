@@ -50,54 +50,43 @@
           [title]="s.legacy"
           (click)="selectSection(s.key)"
         >
-          {{ s.label }} <span class="badge text-bg-light">{{ s.rows.length }}</span>
+          {{ s.label }} <span class="badge text-bg-light">{{ s.count }}</span>
         </button>
       </li>
     }
-    @if (mode() === 'pending') {
-      <li class="ms-auto align-self-center small text-muted">กำลังโหลดรายละเอียด…</li>
-    } @else if (mode() === 'perRow') {
-      <li class="ms-auto align-self-center small text-muted" title="API ยังไม่รองรับ include=details">
-        โหลดรายละเอียดทีละหน้า · ค้นหาตามสินค้าได้เฉพาะหน้าที่โหลดแล้ว
-      </li>
+    @if (loading()) {
+      <li class="ms-auto align-self-center small text-muted" role="status">กำลังโหลด…</li>
     }
   </ul>
 
   <div class="list-group list-group-flush border border-top-0 rounded-bottom">
-    @for (row of pagedRows(); track row.item.id) {
+    @for (row of rows(); track row.item.id) {
       <button
         type="button"
         class="list-group-item list-group-item-action py-2"
         (click)="onClickRow(row.item.id)"
       >
-        @if (row.description; as desc) {
-          <div class="d-flex align-items-center flex-wrap gap-2">
-            @if (desc.badge) {
-              <span class="badge" [class]="badgeClass(desc.badge)">{{ desc.badge }}</span>
-            }
-            @if (desc.isWarning) {
-              <span class="text-danger fw-semibold">
-                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {{ desc.deal }}
-              </span>
-            } @else {
-              <span class="fw-semibold">{{ desc.deal }}</span>
-            }
-            @if (desc.isNewInCrm) {
-              <span class="badge border border-warning text-warning-emphasis fw-normal">ใหม่ใน CRM</span>
-            }
-          </div>
-        } @else if (row.detail === null) {
-          <div class="text-danger">โหลดรายละเอียดไม่ได้ · เปิดเพื่อดูโปรโมชั่น</div>
-        } @else {
-          <div class="text-muted">กำลังโหลด…</div>
-        }
+        @let desc = row.description;
+        <div class="d-flex align-items-center flex-wrap gap-2">
+          @if (desc.badge) {
+            <span class="badge" [class]="badgeClass(desc.badge)">{{ desc.badge }}</span>
+          }
+          @if (desc.isWarning) {
+            <span class="text-danger fw-semibold">
+              <i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {{ desc.deal }}
+            </span>
+          } @else {
+            <span class="fw-semibold">{{ desc.deal }}</span>
+          }
+          @if (desc.isNewInCrm) {
+            <span class="badge border border-warning text-warning-emphasis fw-normal">ใหม่ใน CRM</span>
+          }
+        </div>
         <div class="small text-muted d-flex flex-wrap gap-3 mt-1">
           <span class="text-body">{{ row.item.promotionName }}</span>
           <span>{{ row.source | promotionSource }}</span>
-          @if (row.detail; as d) {
-            <span>{{ memberScope(d) }}</span>
-            <span>{{ branchScope(d) }}</span>
-          }
+          <span>{{ memberScope(row.item) }}</span>
+          <span>{{ branchScope(row.item) }}</span>
           <span>{{ row.item.startdate | date: "dd/MM/yyyy" }} – {{ row.item.enddate | date: "dd/MM/yyyy" }}</span>
           <span
             [class.text-success]="row.item.promotionStatus === 'ACTIVE'"
@@ -106,17 +95,24 @@
         </div>
       </button>
     } @empty {
-      <div class="list-group-item text-center text-muted py-4">ไม่พบข้อมูล</div>
+      <div class="list-group-item text-center text-muted py-4">
+        @if (failed()) {
+          <span class="text-danger">โหลดรายการโปรโมชั่นไม่สำเร็จ</span>
+          <button type="button" class="btn btn-sm btn-outline-secondary ms-2" (click)="retry()">ลองใหม่</button>
+        } @else if (!loading()) {
+          ไม่พบข้อมูล
+        }
+      </div>
     }
   </div>
   @if (pageCount() > 1) {
     <nav class="d-flex justify-content-end align-items-center gap-2 mt-2" aria-label="เปลี่ยนหน้า">
-      <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="currentPage() === 0"
+      <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="currentPage() === 1"
         (click)="goToPage(currentPage() - 1)" aria-label="หน้าก่อน">
         <i class="bi bi-chevron-left" aria-hidden="true"></i>
       </button>
-      <span class="small text-muted">หน้า {{ currentPage() + 1 }} / {{ pageCount() }}</span>
-      <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="currentPage() === pageCount() - 1"
+      <span class="small text-muted">หน้า {{ currentPage() }} / {{ pageCount() }}</span>
+      <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="currentPage() >= pageCount()"
         (click)="goToPage(currentPage() + 1)" aria-label="หน้าถัดไป">
         <i class="bi bi-chevron-right" aria-hidden="true"></i>
       </button>

@@ -9,6 +9,7 @@ import {
   DECLARATION_REF_MAX_LENGTH,
   NOTE_MAX_LENGTH,
   POS_NUMBER_MAX_LENGTH,
+  REJECT_REASON_MAX_LENGTH,
   TPosTerminal,
   TPosTerminalFinding,
   TPosTerminalStateFilter,
@@ -23,6 +24,7 @@ import {
   TConfirmField,
   validateConfirm,
   validateFindingRange,
+  validateRejectReason,
 } from './pos-terminal.util';
 
 type TTab = 'terminals' | 'findings'
@@ -33,6 +35,9 @@ type TPermission = 'loading' | 'allowed' | 'denied' | 'unknown'
  * row and is refused; its refusal screen shows branch, terminal digit and POSNumber, and IT types those
  * three values as read on the till (the server compares them with the row and refuses a difference).
  * Contract: other-income-api `/pos-terminal`; rules: HUGInHouseApi docs/pos-terminal.md.
+ *
+ * IT can instead reject a wrong request with a reason: the row is closed, the till shows its registration
+ * step again and the branch sends a corrected request.
  *
  * One till is open at a time, as an editor row under its table row -- no modal.
  */
@@ -52,6 +57,7 @@ export class PosTerminalPageComponent {
     posNumber: POS_NUMBER_MAX_LENGTH,
     declarationRef: DECLARATION_REF_MAX_LENGTH,
     note: NOTE_MAX_LENGTH,
+    rejectReason: REJECT_REASON_MAX_LENGTH,
   }
   readonly stateLabel = stateLabel
   readonly drugFrontWarning = drugFrontWarning
@@ -91,6 +97,12 @@ export class PosTerminalPageComponent {
     const result = validateConfirm(this.openId() ?? 0, this.draft())
     return this.submitted() && !result.ok ? result.errors : {}
   })
+
+  // ── reject (same open till, same busy flag) ──
+  readonly rejectReason = signal('')
+  readonly rejectSubmitted = signal(false)
+  readonly rejectReasonError = computed(() =>
+    this.rejectSubmitted() ? validateRejectReason(this.rejectReason()) : null)
 
   // ── findings ──
   readonly findingsLoading = signal(false)
@@ -156,6 +168,8 @@ export class PosTerminalPageComponent {
     this.draft.set({ ...EMPTY_CONFIRM_DRAFT })
     this.submitted.set(false)
     this.editorError.set('')
+    this.rejectReason.set('')
+    this.rejectSubmitted.set(false)
   }
 
   setDraft(field: TConfirmField, value: string) {
@@ -188,6 +202,32 @@ export class PosTerminalPageComponent {
           this.editorError.set(posTerminalErrorMessage(err) ?? 'ยืนยันเครื่อง POS ไม่สำเร็จ')
           this.toast.danger('ยืนยันเครื่อง POS ไม่สำเร็จ')
           // Without the permission the form can never succeed; a 409 means the row changed under us.
+          if (err?.status === 403) this.permission.set('denied')
+          if (err?.status === 409) this.load()
+        },
+      })
+  }
+
+  reject() {
+    const row = this.open()
+    const emplCode = this.employee()?.emplCode
+    if (!row || !emplCode || this.busy() || !this.canConfirm(row)) return
+    this.rejectSubmitted.set(true)
+    if (validateRejectReason(this.rejectReason())) return
+
+    this.busy.set(true)
+    this.editorError.set('')
+    this.service.reject({ id: row.id, reason: this.rejectReason().trim(), emplCode })
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: () => {
+          this.toast.success(`ปฏิเสธคำขอเครื่อง POS สาขา ${row.branchCode} หลัก ${row.terminalDigit} แล้ว — แจ้งสาขาให้ส่งคำขอใหม่`)
+          this.openId.set(null)
+          this.load()
+        },
+        error: err => {
+          this.editorError.set(posTerminalErrorMessage(err) ?? 'ปฏิเสธเครื่อง POS ไม่สำเร็จ')
+          this.toast.danger('ปฏิเสธเครื่อง POS ไม่สำเร็จ')
           if (err?.status === 403) this.permission.set('denied')
           if (err?.status === 409) this.load()
         },

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Angular 22 (standalone components, signals-based) frontend for internal Drug Net Center tooling: product brochure/marketing, CN (credit note / return) requests, supplier stock transfers (IB/OB), quota items, CRM promotions, and Other Income (supplier-funded income tracking). Node ^22.22.3 or ^24.15.0 (Angular 22 minimum).
+Angular 22 (standalone components, signals-based) frontend for internal Drug Net Center tooling: product brochure/marketing, CN (credit note / return) requests, supplier registration (DN / HU), quota items, CRM promotions, and Other Income (supplier-funded income tracking). Node ^22.22.3 or ^24.15.0 (Angular 22 minimum).
 
 ## Commands
 
@@ -43,7 +43,7 @@ not live yet — the infra prerequisites are listed in the `Jenkinsfile` header.
 
 ### Multi-domain monolith, feature-folder structure
 
-`src/app/` hosts several largely-independent feature domains side by side, each with its own routes file mounted into `src/app/app.routes.ts`: `brochure`, `cn`, `routes/supplier.route.ts`, `routes/inbound.route.ts`, `other-income/routes/other-income.route.ts`, `routes/stock-item.route.ts`, `routes/quota-item.route.ts`, `routes/crm-promotion.route.ts`. Legacy pages live under `src/app/pages/<domain>/`; newer modules (`cn`, `other-income`) are self-contained top-level folders with their own `routes/`, `shared/`, `features/` or `purchase`/`account` subtrees.
+`src/app/` hosts several largely-independent feature domains side by side, each with its own routes file mounted into `src/app/app.routes.ts`: `brochure`, `cn`, `routes/inbound.route.ts` (supplier registration), `other-income/routes/other-income.route.ts`, `routes/stock-item.route.ts`, `routes/quota-item.route.ts`, `routes/crm-promotion.route.ts`. Legacy pages live under `src/app/pages/<domain>/`; newer modules (`cn`, `other-income`) are self-contained top-level folders with their own `routes/`, `shared/`, `features/` or `purchase`/`account` subtrees.
 
 **Other Income is v2 only**, mounted at `v2/other-income` from `src/app/other-income/routes/other-income.route.ts`. The legacy v1 module (`routes/other-income.route.ts`, `pages|components|service|resolvers/other-income/`, mounted at `other-income`) was removed on 2026-12-02 together with the v1 API routes. See `src/app/other-income/CLAUDE.md` for the v2 architecture, business context docs (`src/app/other-income/docs/context/*.md`, start with `settlement-reference.md` for anything settlement-related), and known gaps.
 
@@ -52,6 +52,7 @@ not live yet — the infra prerequisites are listed in the `Jenkinsfile` header.
 Nested `CLAUDE.md` files exist for individual modules and should be read when working in them:
 - `src/app/cn/CLAUDE.md` — CN (credit note / return request) module
 - `src/app/other-income/CLAUDE.md` — Other Income v2 module
+- `src/app/inbound-outbound/CLAUDE.md` — goods-receiving slots (warehouse check-in and queue), laid out like Other Income v2
 - `src/app/other-income/shared/libs/CLAUDE.md` — `ContractListController` URL-driven filter/pagination pattern
 - `src/app/pages/crm-promotion/CLAUDE.md` — CRM Promotion module (note: its components, services, factories and types live in the top-level `components/`, `service/`, `factory/`, `types/` folders, not under the pages folder)
 
@@ -80,7 +81,7 @@ env file.
 | `brochureEndpoint` | `api.drugnetcenter.com/ItemService2` | Product/Item |
 | `imagePath` | `file.drugnetcenter.com/drugpos/GoodPictures` | Product images |
 | `cnPath` | `api.drugnetcenter.com/ReturnRequest` | CN / return requests |
-| `ibob` | `api.drugnetcenter.com/IbOb` | IB/OB transfers |
+| `ibob` | `api.drugnetcenter.com/IbOb` | Supplier registration (the IB/OB booking screens were removed 2026-11) |
 | `oi` | `api.otherincome.healthupgroup.com` | Other Income |
 
 **`environment.development.ts` — local dev, `dev.*`:** the three

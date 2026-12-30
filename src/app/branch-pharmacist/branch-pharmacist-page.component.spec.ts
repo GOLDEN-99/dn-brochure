@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { OtherIncomeEmplAuthService } from '../other-income/shared/services/other-income-empl-auth.service';
 import { ToastService } from '../service/toast/toast.service';
@@ -11,12 +12,12 @@ import { TBranchPharmacist, TPharmacistCandidate } from './branch-pharmacist.typ
 const branch = (code: string, over: Partial<TBranchPharmacist> = {}): TBranchPharmacist => ({
   branchCode: code, branchName: 'สาขา ' + code, isGpp: false,
   licenceNo: null, licenceUpdatedBy: null, licenceUpdatedAt: null,
-  assignmentId: null, pharmacistCode: null, pharmacistName: null, pharmacistEligible: null,
+  assignmentId: null, pharmacistCode: null, pharmacistName: null, pharmacistEligible: null, pharmacistLicenceNo: null,
   assignedAt: null, assignedBy: null,
   ...over,
 })
 
-const CANDIDATE: TPharmacistCandidate = { emplCode: '2002', emplName: 'ภก. สมชาย', emplGroupCode: 5, homeBranchCode: '1', activeBranchCount: 0 }
+const CANDIDATE: TPharmacistCandidate = { emplCode: '2002', emplName: 'ภก. สมชาย', emplGroupCode: 5, homeBranchCode: '1', activeBranchCount: 0, licenceNo: null, licenceUpdatedBy: null, licenceUpdatedAt: null }
 const WITH_PHARMACIST = { assignmentId: 7, pharmacistCode: '2001', pharmacistName: 'ภญ. สมศรี', pharmacistEligible: true, assignedAt: '2026-11-01T09:00:00', assignedBy: '4065' }
 
 describe('BranchPharmacistPageComponent', () => {
@@ -36,6 +37,7 @@ describe('BranchPharmacistPageComponent', () => {
     await TestBed.configureTestingModule({
       imports: [BranchPharmacistPageComponent],
       providers: [
+        provideRouter([]),
         { provide: BranchPharmacistService, useValue: service },
         { provide: ToastService, useValue: toast },
         { provide: OtherIncomeEmplAuthService, useValue: { employee: signal({ emplCode: '4065', emplName: 'ผู้ทดสอบ' }) } },
@@ -135,6 +137,15 @@ describe('BranchPharmacistPageComponent', () => {
     expect(text()).toContain('ไม่ได้อยู่ในกลุ่มเภสัชกร')
     expect(component.branches()[0].pharmacistCode).toBeNull()
     expect(component.busy()).toBeNull()
+  })
+
+  it('shows the assigned pharmacist licence, or says it is missing', async () => {
+    await create([
+      branch('1', { ...WITH_PHARMACIST, pharmacistLicenceNo: '12345' }),
+      branch('2', { ...WITH_PHARMACIST }),
+    ])
+    expect(text()).toContain('ภ.12345')
+    expect(text()).toContain('ยังไม่มีเลข ภ.')
   })
 
   it('reports a failed load instead of an empty table', async () => {

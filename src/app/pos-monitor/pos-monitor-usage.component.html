@@ -35,7 +35,7 @@
               </td>
               <td class="text-end">{{ d.drugFrontAmount | number: '1.2-2' }}</td>
               <td class="text-end">
-                <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" [attr.aria-pressed]="d.date === day()" (click)="day.set(d.date)">ดูช่วงเวลา</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" [attr.aria-pressed]="d.date === day()" (click)="setDay(d.date)">ดูช่วงเวลา</button>
               </td>
             </tr>
           }

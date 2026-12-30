@@ -8,6 +8,7 @@ import {
   stateLabel,
   validateConfirm,
   validateFindingRange,
+  validateRejectReason,
 } from './pos-terminal.util';
 
 const terminal = (id: number, over: Partial<TPosTerminal> = {}): TPosTerminal => ({
@@ -20,6 +21,12 @@ const terminal = (id: number, over: Partial<TPosTerminal> = {}): TPosTerminal =>
 const draft = (over: Partial<typeof EMPTY_CONFIRM_DRAFT> = {}) => ({ branchCode: '191', terminalDigit: '1', posNumber: 'P1', declarationRef: '', note: '', ...over })
 
 describe('pos-terminal util', () => {
+  it('needs a reject reason of at most 180 characters', () => {
+    expect(validateRejectReason('  ')).not.toBeNull()
+    expect(validateRejectReason('x'.repeat(181))).toContain('180')
+    expect(validateRejectReason(' ' + 'x'.repeat(180) + ' ')).toBeNull()
+  })
+
   it('labels states in Thai and passes an unknown state through', () => {
     expect(stateLabel('UNCONFIRMED')).toBe('รอยืนยัน')
     expect(stateLabel('CONFIRMED')).toBe('ยืนยันแล้ว')

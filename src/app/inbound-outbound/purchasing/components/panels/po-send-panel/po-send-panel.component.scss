@@ -1,0 +1,8 @@
+// Same frame as the booking panel: sticks to the viewport's left edge inside the scrolling table.
+.po-send {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: min(44rem, calc(100vw - 2rem));
+  font-size: 14px;
+}

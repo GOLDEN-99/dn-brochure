@@ -23,4 +23,18 @@ export const BRANCH_PHARMACIST_ROUTES: Route[] = [
       },
     ],
   },
+  {
+    path: 'pharmacist-licence',
+    title: 'เลขที่ใบอนุญาตเภสัชกร',
+    component: OtherIncomeEmplGateComponent,
+    canActivate: [otherIncomeEmplAuthGuard],
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./pharmacist-licence-page.component')
+          .then(r => r.PharmacistLicencePageComponent)
+          .catch(handleLazyLoadError('pharmacist-licence')),
+      },
+    ],
+  },
 ];

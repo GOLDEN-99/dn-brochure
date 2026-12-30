@@ -1,9 +1,11 @@
-import { signal, Signal } from '@angular/core';
-import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { computed, inject, signal, Signal } from '@angular/core';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, map, Observable, of, startWith, switchMap } from 'rxjs';
 import { apiErrorMessage } from '../branch-pharmacist/branch-pharmacist.util';
 import {
+  TPosMonitorBranch,
   TPosMonitorCheck,
   TPosMonitorCheckKey,
   TPosMonitorProgram,
@@ -25,6 +27,7 @@ type TCheckInfo = { title: string; next: string; tab: TPosMonitorTab | null }
 export const CHECK_INFO: Record<TPosMonitorCheckKey, TCheckInfo> = {
   APP_MIX: { title: 'ขายผ่าน DrugFront', next: 'ถามสาขาว่าสลับโปรแกรมเพราะอะไร แล้วแก้ล็อตหลังปิดยอด', tab: 'usage' },
   LOT_GAP: { title: 'ล็อตไม่ตรงสต๊อก', next: 'ดูแผนแก้ล็อต แล้วให้ IT รันหลังสาขาปิดยอด', tab: 'lots' },
+  RECEIPT: { title: 'รับสินค้าผ่าน DrugFront', next: 'ให้สาขาระบุล็อตจากกล่องในหน้ารับสินค้าของ DrugPOS หรือแจ้ง IT', tab: 'receipt' },
   TRANSFER: { title: 'โอนระหว่างสาขา', next: 'ดูใบโอนที่ค้างหรือไม่มีล็อต แล้วทำตามที่บอกในแต่ละใบ', tab: 'transfer' },
   MEMBER_TYPE: { title: 'สมาชิกยังไม่เป็น HUG Club', next: 'ให้ IT ปรับประเภทสมาชิกตามรายการ', tab: 'close' },
   CLOSE: { title: 'เงินสดตอนปิดยอด', next: 'ตรวจใบคืนและบิลที่ขายใหม่กับสาขา', tab: 'close' },
@@ -71,6 +74,24 @@ export function openChecks(checks: readonly TPosMonitorCheck[]): TPosMonitorChec
   return knownChecks(checks).filter(c => c.state in RANK).sort((a, b) => RANK[a.state]! - RANK[b.state]!)
 }
 
+// ── branches ──
+
+export type TZoneGroup = { zone: string; branches: TPosMonitorBranch[] }
+
+/** For the branch picker: zones by code, branches in the order the API gave. A branch with no zone comes last. */
+export function groupByZone(branches: readonly TPosMonitorBranch[]): TZoneGroup[] {
+  const groups = new Map<string, TZoneGroup>()
+  for (const b of branches) {
+    const code = b.zoneCode ?? ''
+    const group = groups.get(code) ?? { zone: b.zoneName || code || 'ไม่ระบุเขต', branches: [] }
+    group.branches.push(b)
+    groups.set(code, group)
+  }
+  return [...groups]
+    .sort(([a], [b]) => Number(!a) - Number(!b) || a.localeCompare(b, 'en', { numeric: true }))
+    .map(([, group]) => group)
+}
+
 // ── dates ──
 
 export function toDayText(date: Date): string {
@@ -83,9 +104,12 @@ export function defaultRange(today = new Date()): { from: string; to: string } {
   return { from: toDayText(from), to: toDayText(today) }
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
 /** The API checks the same; this saves the round trip. */
 export function validateRange(from: string, to: string): string | null {
   if (!from || !to) return 'เลือกวันที่ให้ครบ'
+  if (![from, to].every(d => DAY.test(d) && !Number.isNaN(Date.parse(d)))) return 'วันที่ไม่ถูกต้อง'
   if (from > to) return 'วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด'
   const days = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1
   return days > MAX_RANGE_DAYS ? `เลือกช่วงวันที่ได้ไม่เกิน ${MAX_RANGE_DAYS} วัน` : null
@@ -113,6 +137,26 @@ export function timeline(runs: readonly TPosMonitorRun[]): TTimeline {
       label: `${String(start + i).padStart(2, '0')}:00`,
       left: (i / (end - start)) * 100,
     })),
+  }
+}
+
+// ── address ──
+
+export type TQueryState = { value: Signal<string>; set: (value: string | null) => void }
+
+/**
+ * One query param as page state: '' when absent, null removes it. For filters inside a tab, so setting it
+ * replaces the history entry instead of adding one. Call it in an injection context.
+ */
+export function queryState(name: string): TQueryState {
+  const router = inject(Router)
+  const route = inject(ActivatedRoute)
+  const params = toSignal(route.queryParamMap, { requireSync: true })
+  return {
+    value: computed(() => params().get(name) ?? ''),
+    set: value => void router.navigate([], {
+      relativeTo: route, queryParams: { [name]: value }, queryParamsHandling: 'merge', replaceUrl: true,
+    }),
   }
 }
 

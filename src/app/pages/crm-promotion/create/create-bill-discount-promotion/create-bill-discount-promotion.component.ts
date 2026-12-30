@@ -49,7 +49,6 @@ export class CreateBillDiscountPromotionComponent {
     this.promotionService.createPromotion(req).subscribe({
       next: () => {
         this.toastService.success('สร้างโปรโมชั่นสำเร็จ');
-        this.promotionService.refetchPromotions();
         this.router.navigate(['/crm-promotion']);
       },
       error: () => {

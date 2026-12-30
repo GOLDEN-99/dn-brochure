@@ -1,0 +1,471 @@
+<section class="m-3 receiving-board">
+  <div class="d-flex align-items-start justify-content-between mb-3 flex-wrap gap-2">
+    <div>
+      <h1 class="m-0">คิวรับสินค้า {{ settings()?.warehouseName }}</h1>
+      <p class="text-muted mb-0 small">
+        เช็คอินรถเมื่อวางใบส่งของ แล้วเรียกเข้าประตูที่ว่าง — รถที่จองและมาตรงเวลาได้คิวก่อน
+      </p>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+      @if (employee(); as me) {
+        <span class="small text-muted">ผู้ทำรายการ: {{ me.emplCode }} {{ me.emplName }}</span>
+      }
+      @if (board(); as b) {
+        <span class="small text-muted">อัปเดต {{ b.serverNow | date: 'HH:mm' }}</span>
+      }
+      <a class="btn btn-sm btn-outline-primary" routerLink="../print" queryParamsHandling="preserve" data-testid="print-link">
+        <i class="bi bi-printer me-1"></i> พิมพ์รายการคิว
+      </a>
+      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="load()" [disabled]="loading()">
+        <i class="bi bi-arrow-repeat me-1"></i> รีเฟรช
+      </button>
+    </div>
+  </div>
+
+  @if (error()) {
+    <div class="alert alert-danger">{{ error() }}</div>
+  }
+
+  @if (board(); as b) {
+    <div class="d-flex flex-wrap gap-2 mb-3">
+      <span class="badge text-bg-primary fs-6 fw-normal">รอเรียก {{ b.summary.waiting }}</span>
+      <span class="badge text-bg-success fs-6 fw-normal">กำลังลงของ {{ b.summary.unloading }}</span>
+      <span class="badge text-bg-light border fs-6 fw-normal">จองไว้ยังไม่มา {{ b.summary.booked }}</span>
+      <span class="badge text-bg-light border fs-6 fw-normal">เสร็จแล้ว {{ b.summary.done }}</span>
+      <span class="badge text-bg-light border fs-6 fw-normal">ประตูว่าง {{ free().length }}</span>
+    </div>
+
+    @if (b.summary.isBusy) {
+      <div class="alert alert-warning py-2">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        มีรถในคลัง {{ b.summary.waiting + b.summary.unloading }} คัน — ตั้งแต่ {{ settings()?.busyTruckThreshold }} คันขึ้นไปเวลารอจะเริ่มยาว
+      </div>
+    }
+
+    @if (leftRows().length > 0) {
+      <section class="card border-danger mb-3" aria-labelledby="left-open-title" data-testid="left-open">
+        <div class="card-header text-bg-danger fw-semibold">
+          <i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>
+          <span id="left-open-title">รายการค้างจากวันก่อน ({{ leftRows().length }})</span>
+        </div>
+        @for (group of leftGroups(); track group.kind) {
+          <div data-testid="left-group">
+            <h2 class="h6 fw-semibold px-3 pt-2 mb-1">{{ leftKind[group.kind].heading }}</h2>
+            <ul class="list-group list-group-flush">
+              @for (row of group.rows; track row.visit.id) {
+                @let v = row.visit;
+                @if (row.kind === 'unloading') {
+                  <li class="list-group-item" data-testid="left-open-truck">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                      <div class="text-break">
+                        <span class="fw-semibold me-2">{{ thaiDateLabel(v.visitDate) }}</span>
+                        <span class="fw-semibold me-2">{{ v.supplierName }}</span>
+                        <span class="small text-muted">
+                          ประตู {{ v.gateName }} · เรียกเข้า {{ v.calledAt | date: 'HH:mm' }}
+                          @for (o of v.orders; track refLabel(o)) { · {{ refLabel(o) }} }
+                        </span>
+                      </div>
+                      <button type="button" class="btn btn-sm btn-outline-danger text-nowrap" [disabled]="busy()" [attr.aria-label]="'ระบุเวลาออกของ ' + v.supplierName" (click)="openEarlierRelease(v)">ระบุเวลาออก</button>
+                    </div>
+                    @if (releaseEditor(); as e) {
+                      @if (e.kind === 'releaseEarlier' && e.visitId === v.id) {
+                        <ng-container *ngTemplateOutlet="releaseForm; context: { $implicit: v, editor: e }" />
+                      }
+                    }
+                  </li>
+                } @else {
+                  @let action = leftKind[row.kind];
+                  <li class="list-group-item" data-testid="left-pending-truck">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                      <div class="text-break">
+                        <span class="fw-semibold me-2">{{ thaiDateLabel(v.visitDate) }}</span>
+                        @if (v.queueNo !== null) {
+                          <span class="badge text-bg-secondary me-2">คิว {{ v.queueNo }}</span>
+                        }
+                        <span class="fw-semibold me-2">{{ v.supplierName }}</span>
+                        <span class="small text-muted">
+                          {{ sizeLabel[v.sizeClass] }} · {{ v.billCount }} บิล
+                          @if (row.kind === 'waiting') { · มาถึง {{ v.arrivedAt | date: 'HH:mm' }} }
+                          @else if (v.windowLabel) { · จอง {{ v.windowLabel }} }
+                          @for (o of v.orders; track refLabel(o)) { · {{ refLabel(o) }} }
+                          @if (v.source === 'BOOKED' && v.createdBy) { · จองโดย {{ bookedByLabel(v.createdBy) }} }
+                        </span>
+                      </div>
+                      <button type="button" class="btn btn-sm text-nowrap" [class]="isCancelArmed(v, action.status) ? 'btn-danger' : 'btn-outline-danger'" [disabled]="busy()" [attr.aria-label]="closeLeftName(row)" (click)="closeLeft(row)">
+                        {{ isCancelArmed(v, action.status) ? 'กดอีกครั้งเพื่อยืนยัน' : action.buttonLabel }}
+                      </button>
+                    </div>
+                  </li>
+                }
+              }
+            </ul>
+            @if (group.kind !== 'unloading') {
+              <p class="small text-muted px-3 py-1 mb-0">ปิดรายการแล้วใบสั่งซื้อจะจองใหม่ได้ ถ้ารถยังอยู่ที่คลัง ให้เช็คอินใหม่ในวันนี้</p>
+            }
+          </div>
+        }
+      </section>
+    }
+
+    <div class="btn-group btn-group-sm mb-3" role="group" aria-label="มุมมอง" data-testid="receiving-view-toggle">
+      <button type="button" class="btn" [class]="view() === 'board' ? 'btn-primary' : 'btn-outline-primary'" [attr.aria-pressed]="view() === 'board'" data-testid="receiving-view-board" (click)="view.set('board')">
+        <i class="bi bi-list-ul me-1"></i> คิวและประตู
+      </button>
+      <button type="button" class="btn" [class]="view() === 'timeline' ? 'btn-primary' : 'btn-outline-primary'" [attr.aria-pressed]="view() === 'timeline'" data-testid="receiving-view-timeline" (click)="view.set('timeline')">
+        <i class="bi bi-calendar3-range me-1"></i> ไทม์ไลน์
+      </button>
+    </div>
+
+    @if (view() === 'timeline' && timeline(); as t) {
+      <div class="card receiving-timeline" data-testid="receiving-timeline">
+        <div class="card-header fw-semibold">ไทม์ไลน์วันนี้ <span class="small text-muted fw-normal">(ช่องละ 30 นาที — การจองเป็นช่วงเวลากว้าง ไม่ได้จองประตูหรือรายครึ่งชั่วโมง)</span></div>
+        <div class="receiving-timeline__scroll">
+          <div class="receiving-timeline__grid" [style.--tick-pct]="t.tickPct + '%'">
+            <div class="receiving-timeline__row receiving-timeline__ruler">
+              <div class="receiving-timeline__label"></div>
+              <div class="receiving-timeline__track">
+                @for (tick of t.ticks; track tick.minute; let i = $index) {
+                  @if (i % 2 === 0) {
+                    <span class="receiving-timeline__tick" [style.left.%]="tick.leftPct">{{ tick.label }}</span>
+                  }
+                }
+              </div>
+            </div>
+
+            <div class="receiving-timeline__row">
+              <div class="receiving-timeline__label fw-semibold">จองไว้</div>
+              <div class="receiving-timeline__track receiving-timeline__track--booking">
+                @for (w of t.bookings; track w.windowId) {
+                  <div
+                    class="receiving-timeline__booking"
+                    [style.left.%]="w.leftPct"
+                    [style.width.%]="w.widthPct"
+                    [title]="w.label + ' · จอง ' + w.bookedCount + ' คัน · ยังไม่มา ' + w.remainingCount + ' คัน'"
+                  >
+                    <span class="text-truncate">{{ w.label }}</span>
+                    <span class="small text-truncate">จอง {{ w.bookedCount }} · ยังไม่มา {{ w.remainingCount }}</span>
+                  </div>
+                }
+                @if (t.nowPct !== null) {
+                  <span class="receiving-timeline__now" [style.left.%]="t.nowPct" aria-hidden="true"></span>
+                }
+              </div>
+            </div>
+
+            @for (g of t.gates; track g.gateId) {
+              <div class="receiving-timeline__row" [class.text-muted]="!g.isActive">
+                <div class="receiving-timeline__label">
+                  <div class="fw-semibold">ประตู {{ g.gateName }}</div>
+                  <div class="small text-muted">{{ gateTypeLabel[g.gateType] }}{{ g.isActive ? '' : ' · ปิด' }}</div>
+                </div>
+                <div class="receiving-timeline__track" [style.height.rem]="g.laneCount * 2 + 0.5">
+                  @for (bar of g.bars; track bar.visitId) {
+                    <div
+                      class="receiving-timeline__bar"
+                      [class.receiving-timeline__bar--live]="bar.inProgress"
+                      [style.left.%]="bar.leftPct"
+                      [style.width.%]="bar.widthPct"
+                      [style.top.rem]="bar.lane * 2 + 0.25"
+                      [title]="bar.detail"
+                      [attr.aria-label]="bar.detail"
+                    >
+                      <span class="text-truncate">{{ bar.queueNo }} {{ bar.shortName }}</span>
+                    </div>
+                  }
+                  @if (t.nowPct !== null) {
+                    <span class="receiving-timeline__now" [style.left.%]="t.nowPct" aria-hidden="true"></span>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    } @else {
+    <div class="row g-3">
+      <!-- left: check-in -->
+      <div class="col-12 col-xl-3">
+        <div class="card mb-3">
+          <div class="card-header fw-semibold">เช็คอินรถที่ไม่ได้จอง</div>
+          <div class="card-body">
+            <receiving-walk-in-check-in-form [settings]="settings()" [busy]="busy()" (submitted)="checkInWalkIn($event)" />
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header fw-semibold">จองไว้วันนี้ ยังไม่มา ({{ b.expected.length }})</div>
+          <ul class="list-group list-group-flush">
+            @for (v of b.expected; track v.id) {
+              <li class="list-group-item" data-testid="expected-truck">
+                <div class="d-flex justify-content-between gap-2">
+                  <span class="fw-semibold">{{ v.supplierName }}</span>
+                  <span class="badge text-bg-light border align-self-start">{{ v.windowLabel }}</span>
+                </div>
+                <div class="small text-muted">
+                  {{ companiesLabel(v) }} · ขนาดงาน {{ sizeLabel[v.sizeClass] }} · ประมาณ {{ v.billCount }} บิล
+                  @if (v.createdBy) { · จองโดย {{ bookedByLabel(v.createdBy) }} }
+                </div>
+                <div class="d-flex flex-wrap gap-1 my-1">
+                  @for (o of v.orders; track refLabel(o)) {
+                    <span class="badge text-bg-light border fw-normal">{{ refLabel(o) }}</span>
+                  }
+                </div>
+                @if (v.note) {
+                  <div class="small text-break mb-1">{{ v.note }}</div>
+                }
+                <div class="input-group input-group-sm">
+                  <span class="input-group-text">บิลจริง</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="200"
+                    class="form-control"
+                    [attr.aria-label]="'จำนวนบิลจริงของ ' + v.supplierName"
+                    [value]="arrivalBillsOf(v)"
+                    (input)="setArrivalBills(v, $any($event.target).value)"
+                  />
+                  <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="checkInBooked(v)">เช็คอิน</button>
+                  <button type="button" class="btn" [class]="isCancelArmed(v, 'BOOKED') ? 'btn-danger' : 'btn-outline-secondary'" [disabled]="busy()" (click)="cancel(v, 'BOOKED')">
+                    {{ isCancelArmed(v, 'BOOKED') ? 'ยืนยันยกเลิก' : 'ยกเลิก' }}
+                  </button>
+                </div>
+              </li>
+            } @empty {
+              <li class="list-group-item text-muted small">ไม่มีรายการจองที่ยังไม่มา</li>
+            }
+          </ul>
+        </div>
+      </div>
+
+      <!-- middle: queue -->
+      <div class="col-12 col-xl-5">
+        <div class="card">
+          <div class="card-header fw-semibold">คิวรอเรียก ({{ b.queue.length }})</div>
+          <ul class="list-group list-group-flush">
+            @for (v of b.queue; track v.id) {
+              <li class="list-group-item" [class.receiving-board__next]="v.queuePosition === 1">
+                <div class="d-flex align-items-start gap-3">
+                  <div class="receiving-board__ticket text-center">
+                    <div class="small text-muted">คิว</div>
+                    <div class="fs-3 fw-bold lh-1">{{ v.queueNo }}</div>
+                  </div>
+                  <div class="flex-grow-1">
+                    <div class="d-flex flex-wrap align-items-center gap-1">
+                      <span class="fw-semibold me-1">{{ v.supplierName }}</span>
+                      <span class="badge text-bg-secondary">{{ v.sizeClass }} · {{ v.billCount }} บิล</span>
+                      <span class="badge text-bg-light border">{{ companiesLabel(v) }}</span>
+                      @if (v.hasPriority) {
+                        <span class="badge text-bg-success">จอง · ตรงเวลา</span>
+                      } @else if (v.source === 'BOOKED' && v.punctuality) {
+                        <span class="badge text-bg-warning">จอง · {{ punctualityLabel[v.punctuality] }}</span>
+                      } @else {
+                        <span class="badge text-bg-light border">ไม่ได้จอง</span>
+                      }
+                    </div>
+                    <div class="small text-muted">
+                      ลำดับเรียก {{ v.queuePosition }} · มาถึง {{ v.arrivedAt | date: 'HH:mm' }} · รอ {{ minutesLabel(v.waitMinutes) }}
+                      @if (v.windowLabel) { · จอง {{ v.windowLabel }} }
+                      @if (v.truckPlate) { · {{ v.truckPlate }} }
+                    </div>
+                    @if (v.note) {
+                      <div class="small">{{ v.note }}</div>
+                    }
+                    <div class="d-flex flex-wrap align-items-center gap-1 mt-2">
+                      <span class="small text-muted me-1">ส่งเข้าประตู (แนะนำ: {{ gateTypeLabel[preferredGateTypeOf(v)] }})</span>
+                      @for (g of free(); track g.id) {
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-success"
+                          [class.receiving-board__suggested]="isSuggestedGate(v, g)"
+                          [disabled]="busy()"
+                          [attr.aria-label]="'ส่งคิว ' + v.queueNo + ' เข้าประตู ' + g.gateName + (isSuggestedGate(v, g) ? ' (ประตูที่แนะนำ)' : '')"
+                          [title]="gateTypeLabel[gateTypeOf(g)]"
+                          (click)="assignGate(v, g)"
+                        >@if (isSuggestedGate(v, g)) {<i class="bi bi-star-fill me-1" aria-hidden="true"></i>}{{ g.gateName }}</button>
+                      }
+                      @for (g of occupied(); track g.id) {
+                        <button
+                          type="button"
+                          class="btn btn-sm"
+                          [class]="isDoubleArmed(v, g) ? 'btn-warning' : 'btn-outline-secondary'"
+                          [class.receiving-board__suggested]="isSuggestedGate(v, g)"
+                          [disabled]="busy()"
+                          [attr.aria-label]="(isDoubleArmed(v, g) ? 'ยืนยันส่งคิว ' + v.queueNo + ' ซ้อนประตู ' + g.gateName : 'ส่งคิว ' + v.queueNo + ' เข้าประตู ' + g.gateName + ' (มีรถอยู่)') + (isSuggestedGate(v, g) ? ' (ประตูที่แนะนำ)' : '')"
+                          [title]="gateTypeLabel[gateTypeOf(g)]"
+                          (click)="assignGate(v, g)"
+                        >
+                          @if (isSuggestedGate(v, g)) {<i class="bi bi-star-fill me-1" aria-hidden="true"></i>}{{ isDoubleArmed(v, g) ? 'ยืนยันซ้อนประตู ' + g.gateName : g.gateName + ' (มีรถ)' }}
+                        </button>
+                      }
+                      <button type="button" class="btn btn-sm ms-auto" [class]="isCancelArmed(v, 'WAITING') ? 'btn-danger' : 'btn-outline-secondary'" [disabled]="busy()" (click)="cancel(v, 'WAITING')">
+                        {{ isCancelArmed(v, 'WAITING') ? 'ยืนยันยกเลิก' : 'ยกเลิก' }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            } @empty {
+              <li class="list-group-item text-muted">ไม่มีรถรอเรียก</li>
+            }
+          </ul>
+        </div>
+      </div>
+
+      <!-- right: gates -->
+      <div class="col-12 col-xl-4">
+        <div class="card">
+          <div class="card-header fw-semibold">ประตู</div>
+          <ul class="list-group list-group-flush">
+            @for (g of b.gates; track g.id) {
+              <li class="list-group-item">
+                <div class="d-flex align-items-start gap-3">
+                  <div class="receiving-board__ticket text-center">
+                    <div class="small text-muted">ประตู</div>
+                    <div class="fs-3 fw-bold lh-1">{{ g.gateName }}</div>
+                    <span class="badge text-bg-light border mt-1" data-testid="gate-type">{{ gateTypeLabel[gateTypeOf(g)] }}</span>
+                  </div>
+                  <div class="flex-grow-1">
+                    @if (!g.isActive) {
+                      <span class="badge text-bg-secondary">ปิด</span>
+                    } @else {
+                      @for (v of g.unloading; track v.id) {
+                        <div class="d-flex justify-content-between align-items-start gap-2" [class.mt-2]="!$first">
+                          <div>
+                            <div class="fw-semibold">{{ v.supplierName }}</div>
+                            <div class="small text-muted">
+                              คิว {{ v.queueNo }} · {{ v.sizeClass }} · {{ v.billCount }} บิล · เข้า {{ v.calledAt | date: 'HH:mm' }} · {{ minutesLabel(v.unloadMinutes) }}
+                            </div>
+                          </div>
+                          <div class="d-flex flex-column align-items-end">
+                            <button type="button" class="btn btn-sm btn-outline-success text-nowrap" [disabled]="busy()" (click)="finish(v)">ปล่อยรถ</button>
+                            <button type="button" class="btn btn-sm btn-link text-secondary text-nowrap px-0" [disabled]="busy()" (click)="openRelease(v)">ระบุเวลาออก</button>
+                          </div>
+                        </div>
+                        @if (releaseEditor(); as e) {
+                          @if (e.kind === 'release' && e.visitId === v.id) {
+                            <ng-container *ngTemplateOutlet="releaseForm; context: { $implicit: v, editor: e }" />
+                          }
+                        }
+                      } @empty {
+                        <span class="badge text-bg-success">ว่าง</span>
+                      }
+                    }
+                  </div>
+                </div>
+              </li>
+            }
+          </ul>
+        </div>
+      </div>
+    </div>
+    }
+
+    <div class="mt-3">
+      <button type="button" class="btn btn-sm btn-link px-0" (click)="showDone.set(!showDone())">
+        {{ showDone() ? 'ซ่อน' : 'แสดง' }}รถที่เสร็จแล้ว ({{ b.done.length }}) และที่ยกเลิก ({{ b.cancelled.length }})
+      </button>
+      @if (showDone()) {
+        <div class="card mt-2">
+          <div class="card-body p-0 table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>คิว</th>
+                  <th>ผู้ส่งสินค้า</th>
+                  <th>ขนาด</th>
+                  <th>ประตู</th>
+                  <th>มาถึง</th>
+                  <th>รอ</th>
+                  <th>ลงของ</th>
+                  <th>สถานะ</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (v of b.done; track v.id) {
+                  <tr>
+                    <td>{{ v.queueNo }}</td>
+                    <td>{{ v.supplierName }}</td>
+                    <td>{{ v.sizeClass }} · {{ v.billCount }} บิล</td>
+                    <td>{{ v.gateName }}</td>
+                    <td>{{ v.arrivedAt | date: 'HH:mm' }}</td>
+                    <td>{{ minutesLabel(v.waitMinutes) }}</td>
+                    <td>{{ minutesLabel(v.unloadMinutes) }}</td>
+                    <td>
+                      <span class="badge text-bg-light border">เสร็จ {{ v.finishedAt | date: 'HH:mm' }}</span>
+                      <button type="button" class="btn btn-sm btn-link text-secondary text-nowrap py-0" [disabled]="busy()" (click)="openCorrection(v)">แก้เวลาออก</button>
+                      @if (editedMarker(v); as marker) {
+                        <div class="small text-muted">{{ marker }}</div>
+                      }
+                    </td>
+                  </tr>
+                  @if (releaseEditor(); as e) {
+                    @if (e.kind === 'correct' && e.visitId === v.id) {
+                      <tr>
+                        <td colspan="8"><ng-container *ngTemplateOutlet="releaseForm; context: { $implicit: v, editor: e }" /></td>
+                      </tr>
+                    }
+                  }
+                }
+                @for (v of b.cancelled; track v.id) {
+                  <tr class="text-muted">
+                    <td>{{ v.queueNo ?? '-' }}</td>
+                    <td>{{ v.supplierName }}</td>
+                    <td>{{ v.sizeClass }} · {{ v.billCount }} บิล</td>
+                    <td>-</td>
+                    <td>{{ v.arrivedAt ? (v.arrivedAt | date: 'HH:mm') : '-' }}</td>
+                    <td>-</td>
+                    <td>-</td>
+                    <td><span class="badge text-bg-secondary">ยกเลิก</span></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    </div>
+  } @else if (loading()) {
+    <div class="text-muted">กำลังโหลด…</div>
+  }
+</section>
+
+<ng-template #releaseForm let-v let-editor="editor">
+  <div class="mt-2" data-testid="release-editor">
+    <div [class]="editor.kind === 'releaseEarlier' ? 'd-flex flex-wrap align-items-center gap-2' : 'input-group input-group-sm receiving-board__release'">
+      @if (editor.kind === 'releaseEarlier') {
+        <span class="small">ออกเมื่อ</span>
+        <input
+          type="date"
+          class="form-control form-control-sm w-auto"
+          [class.is-invalid]="editor.problem"
+          [attr.aria-label]="'วันที่ออกของ ' + v.supplierName"
+          [min]="callDateOf(v)"
+          [max]="today()"
+          [value]="editor.date"
+          (input)="setReleaseDate($any($event.target).value)"
+          (keydown.enter)="confirmReleaseTime(v)"
+          (keydown.escape)="closeReleaseEditor()"
+        />
+      } @else {
+        <span class="input-group-text">เวลาออก</span>
+      }
+      <input
+        type="time"
+        class="form-control"
+        [class.form-control-sm]="editor.kind === 'releaseEarlier'"
+        [class.w-auto]="editor.kind === 'releaseEarlier'"
+        [class.is-invalid]="editor.problem"
+        [attr.aria-label]="'เวลาออกของ ' + v.supplierName"
+        [value]="editor.time"
+        (input)="setReleaseTime($any($event.target).value)"
+        (keydown.enter)="confirmReleaseTime(v)"
+        (keydown.escape)="closeReleaseEditor()"
+      />
+      <button type="button" class="btn btn-success" [class.btn-sm]="editor.kind === 'releaseEarlier'" [disabled]="busy()" (click)="confirmReleaseTime(v)">ยืนยัน</button>
+      <button type="button" class="btn btn-outline-secondary" [class.btn-sm]="editor.kind === 'releaseEarlier'" (click)="closeReleaseEditor()">ปิด</button>
+    </div>
+    @if (editor.problem) {
+      <div class="small text-danger mt-1" role="alert">{{ editor.problem }}</div>
+    }
+  </div>
+</ng-template>

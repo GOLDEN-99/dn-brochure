@@ -114,7 +114,7 @@
                       [attr.title]="permissionReason()"
                       (click)="toggle(r)"
                     >
-                      {{ openId() === r.id ? "ปิด" : "ยืนยัน" }}
+                      {{ openId() === r.id ? "ปิด" : "ยืนยัน / ปฏิเสธ" }}
                     </button>
                   }
                 </td>
@@ -222,6 +222,34 @@
                         @if (employee(); as me) {
                           <span class="small text-muted">บันทึกในนาม {{ me.emplCode }} {{ me.emplName }}</span>
                         }
+                      </div>
+                    </form>
+
+                    <hr />
+                    <h2 class="h6 text-danger">ปฏิเสธคำขอ</h2>
+                    <p class="small text-muted mb-2">
+                      ใช้เมื่อค่าที่เครื่องส่งมาไม่ถูกต้อง เครื่องจะกลับไปที่หน้าลงทะเบียน ให้สาขาแก้ค่าแล้วส่งคำขอใหม่ (เหตุผลไม่แสดงที่เครื่อง โปรดแจ้งสาขาเอง)
+                    </p>
+                    <form class="row g-2 align-items-start" (submit)="$event.preventDefault(); reject()">
+                      <div class="col-12 col-md-8">
+                        <label class="form-label small" [for]="'pt-reject-' + r.id">เหตุผลที่ปฏิเสธ</label>
+                        <input
+                          type="text"
+                          class="form-control form-control-sm"
+                          [id]="'pt-reject-' + r.id"
+                          [class.is-invalid]="rejectReasonError()"
+                          [attr.maxlength]="maxLength.rejectReason"
+                          [value]="rejectReason()"
+                          (input)="rejectReason.set($any($event.target).value)"
+                        />
+                        @if (rejectReasonError(); as msg) {
+                          <div class="invalid-feedback">{{ msg }}</div>
+                        }
+                      </div>
+                      <div class="col-12 col-md-4 align-self-end">
+                        <button type="submit" class="btn btn-sm btn-outline-danger" [disabled]="busy() || !canConfirm(r)">
+                          ปฏิเสธคำขอ
+                        </button>
                       </div>
                     </form>
                   </td>

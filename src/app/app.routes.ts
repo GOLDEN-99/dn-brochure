@@ -4,16 +4,17 @@ import { NotfoundComponent } from './pages/notfound/notfound.component';
 //already review
 import { BROCHURE_ROUTES } from './brochure/routes';
 import { CN_ROUTES } from './cn/routes/cn.route';
-import { SUPPLIER_ROUTES } from './routes/supplier.route';
 import { DN_INBOUND_ROUTE, HU_INBOUND_ROUTE } from './routes/inbound.route';
 import { OTHER_INCOME_ROUTES } from './other-income/routes/other-income.route'
 import { STOCK_ITEM_ROUTES } from './routes/stock-item.route';
 import { QUOTA_ITEM_ROUTES } from './routes/quota-item.route';
 import { CRM_PROMOTION_ROUTE } from './routes/crm-promotion.route';
 import { BRANCH_PHARMACIST_ROUTES } from './branch-pharmacist/branch-pharmacist.route';
+import { INBOUND_OUTBOUND_ROUTES } from './inbound-outbound/routes/inbound-outbound.route';
 import { POS_TERMINAL_ROUTES } from './pos-terminal/pos-terminal.route';
 import { POS_CARD_INFO_ROUTES } from './pos-card-info/pos-card-info.route';
 import { POS_MONITOR_ROUTES } from './pos-monitor/pos-monitor.route';
+
 
 export const routes: Routes = [
     // Brochure & Marketing
@@ -22,8 +23,7 @@ export const routes: Routes = [
     // CN Project
     ...CN_ROUTES,
 
-    // Supplier (Reserve, In-Out, Inbound)
-    ...SUPPLIER_ROUTES,
+    // Supplier registration (DN / HU)
     ...DN_INBOUND_ROUTE,
     ...HU_INBOUND_ROUTE,
 
@@ -41,6 +41,9 @@ export const routes: Routes = [
 
     // Branch drug-sale licence + assigned pharmacist (linked from HUG Inhouse)
     ...BRANCH_PHARMACIST_ROUTES,
+
+    // Goods-receiving slots: warehouse check-in and queue
+    ...INBOUND_OUTBOUND_ROUTES,
 
     // POS till confirmation for IT (linked from HUG Inhouse)
     ...POS_TERMINAL_ROUTES,

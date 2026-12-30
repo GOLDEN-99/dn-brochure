@@ -22,7 +22,7 @@ describe('PosTerminalPageComponent', () => {
   let toast: jasmine.SpyObj<ToastService>
 
   const create = async (rows: TPosTerminal[], allowed: boolean | 'error' = true) => {
-    service = jasmine.createSpyObj<PosTerminalService>('PosTerminalService', ['list', 'findings', 'permission', 'confirm'])
+    service = jasmine.createSpyObj<PosTerminalService>('PosTerminalService', ['list', 'findings', 'permission', 'confirm', 'reject'])
     service.list.and.returnValue(of(rows))
     service.findings.and.returnValue(of([]))
     service.permission.and.returnValue(allowed === 'error'
@@ -153,6 +153,68 @@ describe('PosTerminalPageComponent', () => {
     component.load()
     expect(component.error()).toBe('ต้องรัน POS-TERMINAL.sql ก่อน')
     expect(component.rows()).toEqual([])
+  })
+
+  it('does not reject without a reason', async () => {
+    const t = terminal(1)
+    await create([t])
+    component.toggle(t)
+    component.rejectReason.set('   ')
+    component.reject()
+    fixture.detectChanges()
+
+    expect(service.reject).not.toHaveBeenCalled()
+    expect(component.rejectReasonError()).toContain('เหตุผล')
+    expect(text()).toContain('กรอกเหตุผลที่ปฏิเสธ')
+  })
+
+  it('rejects with the reason and the signed-in employee, then refreshes the list', async () => {
+    const t = terminal(1)
+    await create([t])
+    service.reject.and.returnValue(of({ id: 1, rejectedAt: '2026-12-18T10:00:00', rejectedBy: '4065' }))
+    component.toggle(t)
+    component.rejectReason.set(' ส่งหลักเครื่องผิด ')
+    component.reject()
+
+    expect(service.reject).toHaveBeenCalledOnceWith({ id: 1, reason: 'ส่งหลักเครื่องผิด', emplCode: '4065' })
+    expect(service.confirm).not.toHaveBeenCalled()
+    expect(service.list).toHaveBeenCalledTimes(2)
+    expect(component.openId()).toBeNull()
+    expect(toast.success).toHaveBeenCalled()
+  })
+
+  it('does not reject without permission', async () => {
+    const t = terminal(1)
+    await create([t], false)
+    component.toggle(t)
+    component.rejectReason.set('ส่งหลักเครื่องผิด')
+    component.reject()
+    expect(service.reject).not.toHaveBeenCalled()
+  })
+
+  it('shows the API message when the row moved on (409) and reloads the list', async () => {
+    const t = terminal(1)
+    await create([t])
+    service.reject.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'เครื่องนี้ยืนยันแล้ว ปฏิเสธไม่ได้' } })))
+    component.toggle(t)
+    component.rejectReason.set('ส่งหลักเครื่องผิด')
+    component.reject()
+
+    expect(component.editorError()).toBe('เครื่องนี้ยืนยันแล้ว ปฏิเสธไม่ได้')
+    expect(service.list).toHaveBeenCalledTimes(2)
+    expect(component.busy()).toBeFalse()
+  })
+
+  it('clears the reject reason when another till is opened', async () => {
+    const a = terminal(1), b = terminal(2)
+    await create([a, b])
+    component.toggle(a)
+    component.rejectReason.set(' ')
+    component.reject()
+    expect(component.rejectReasonError()).not.toBeNull()
+    component.toggle(b)
+    expect(component.rejectReason()).toBe('')
+    expect(component.rejectReasonError()).toBeNull()
   })
 
   it('loads findings on first visit of the tab with the typed filters', async () => {
