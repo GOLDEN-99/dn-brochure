@@ -19,6 +19,8 @@ describe('pos-monitor.util', () => {
     expect(validateRange('2026-12-01', '2027-01-01')).toContain('31')
     expect(validateRange('2026-12-02', '2026-12-01')).toContain('ไม่เกินวันที่สิ้นสุด')
     expect(validateRange('', '2026-12-01')).not.toBeNull()
+    expect(validateRange('2026-12-xx', '2026-12-20')).not.toBeNull()
+    expect(validateRange('2026', '2027')).not.toBeNull()
   })
 
   it('lists what needs action, worst first, with a check that could not run among them', () => {

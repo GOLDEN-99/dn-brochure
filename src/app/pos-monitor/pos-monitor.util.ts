@@ -1,5 +1,6 @@
-import { signal, Signal } from '@angular/core';
-import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { computed, inject, signal, Signal } from '@angular/core';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { catchError, map, Observable, of, startWith, switchMap } from 'rxjs';
 import { apiErrorMessage } from '../branch-pharmacist/branch-pharmacist.util';
@@ -103,9 +104,12 @@ export function defaultRange(today = new Date()): { from: string; to: string } {
   return { from: toDayText(from), to: toDayText(today) }
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
 /** The API checks the same; this saves the round trip. */
 export function validateRange(from: string, to: string): string | null {
   if (!from || !to) return 'เลือกวันที่ให้ครบ'
+  if (![from, to].every(d => DAY.test(d) && !Number.isNaN(Date.parse(d)))) return 'วันที่ไม่ถูกต้อง'
   if (from > to) return 'วันที่เริ่มต้นต้องไม่เกินวันที่สิ้นสุด'
   const days = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1
   return days > MAX_RANGE_DAYS ? `เลือกช่วงวันที่ได้ไม่เกิน ${MAX_RANGE_DAYS} วัน` : null
@@ -133,6 +137,26 @@ export function timeline(runs: readonly TPosMonitorRun[]): TTimeline {
       label: `${String(start + i).padStart(2, '0')}:00`,
       left: (i / (end - start)) * 100,
     })),
+  }
+}
+
+// ── address ──
+
+export type TQueryState = { value: Signal<string>; set: (value: string | null) => void }
+
+/**
+ * One query param as page state: '' when absent, null removes it. For filters inside a tab, so setting it
+ * replaces the history entry instead of adding one. Call it in an injection context.
+ */
+export function queryState(name: string): TQueryState {
+  const router = inject(Router)
+  const route = inject(ActivatedRoute)
+  const params = toSignal(route.queryParamMap, { requireSync: true })
+  return {
+    value: computed(() => params().get(name) ?? ''),
+    set: value => void router.navigate([], {
+      relativeTo: route, queryParams: { [name]: value }, queryParamsHandling: 'merge', replaceUrl: true,
+    }),
   }
 }
 
