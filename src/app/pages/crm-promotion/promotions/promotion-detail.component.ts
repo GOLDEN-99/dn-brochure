@@ -55,7 +55,6 @@ export class PromotionDetailComponent {
     this.service.togglePromotionStatus(d.id, next).subscribe({
       next: () => {
         this.refetch.update(v => v + 1)
-        this.service.refetchPromotions()
         this.toggling.set(false)
       },
       error: () => this.toggling.set(false),

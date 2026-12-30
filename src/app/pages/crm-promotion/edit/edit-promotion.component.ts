@@ -50,7 +50,6 @@ export class EditPromotionComponent {
     this.promotionService.updatePromotion(this.id(), req).subscribe({
       next: () => {
         this.toastService.success('แก้ไขโปรโมชั่นสำเร็จ');
-        this.promotionService.refetchPromotions();
         this.router.navigate(['/crm-promotion', this.id()]);
       },
       error: () => {
